@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>化学加药动态模拟（通用示例）</title>
+<style>
+:root{--bg:#e9eeef;--panel:#fbfcfc;--ink:#14252c;--mute:#4f636c;--line:#c5d0d4;--water:#2b7bb3;--drug:#8aa300;--ok:#1c7348;--edge:#a86100;--fail:#b92f1a;--okb:#dcefe4;--edgeb:#f8e8cb;--failb:#f8dcd6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif}
+header{padding:20px 24px 12px;max-width:1500px;margin:auto}
+h1{font-size:24px;margin:0 0 6px;line-height:1.3}
+h2{font-size:19px;margin:0 0 10px}
+h3{font-size:15px;margin:0 0 6px}
+header p{margin:0;max-width:78em;color:var(--mute)}
+main{max-width:1500px;margin:0 auto 48px;padding:0 24px}
+.sim{display:grid;grid-template-columns:270px 1fr;gap:16px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+#cases{padding:10px;display:flex;flex-direction:column;gap:4px}
+#cases button{text-align:left;border:1px solid transparent;background:transparent;border-radius:7px;padding:8px 10px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:8px;line-height:1.35}
+#cases button:hover{background:#eef3f4}
+#cases button[aria-pressed=true]{background:#e1edf2;border-color:#8cb4c7;font-weight:700}
+.tag{font-size:12px;font-weight:700;padding:1px 7px;border-radius:4px;white-space:nowrap;flex:none}
+.tag.ok{background:var(--okb);color:var(--ok)}.tag.edge{background:var(--edgeb);color:var(--edge)}.tag.fail{background:var(--failb);color:var(--fail)}.tag.note{background:#e4ecef;color:#3d535c}
+.stagehead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.stagehead b{font-size:18px}
+.sp{flex:1}
+.btn,select{font:inherit;font-size:14px;padding:5px 12px;border-radius:6px;border:1px solid #9eb0b8;background:#fff;color:var(--ink);cursor:pointer}
+.btn:hover{background:#edf3f5}
+.stagewrap{padding:8px 12px 0;background:#f4f7f8}
+svg#stage{width:100%;height:auto;display:block}
+#cap{padding:10px 16px;background:#162830;color:#f3f7f8;font-size:15px;min-height:46px}
+.verdict{display:flex;gap:16px;align-items:baseline;padding:14px 16px;border-top:1px solid var(--line)}
+.big{font-size:28px;font-weight:800;line-height:1;min-width:72px}
+.big.ok{color:var(--ok)}.big.edge{color:var(--edge)}.big.fail{color:var(--fail)}
+.verdict p{margin:0 0 4px}
+#vf{color:var(--mute);font-size:14px}
+.low{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;margin-top:14px}
+.pad{padding:14px 16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #dde4e7;vertical-align:top}
+th{color:var(--mute);font-weight:600;white-space:nowrap}
+.n{font-variant-numeric:tabular-nums}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin-bottom:10px;font-size:14px}
+.ctl output{font-weight:700;font-variant-numeric:tabular-nums}
+.ctl input{grid-column:1/3;width:100%;accent-color:var(--water)}
+#chart{width:100%;height:auto;display:block;margin-top:6px}
+section.doc{margin-top:26px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px}
+.q{margin:0;padding:14px 18px 14px 36px}.q li{margin:7px 0}
+.src{font-size:13px;color:var(--mute);margin-top:6px}
+.scroll{overflow-x:auto}
+@media(max-width:1040px){.sim,.low,.two{grid-template-columns:1fr}#cases{flex-direction:row;flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header>
+<h1>化学加药系统动态模拟（通用虚构示例）</h1>
+<p>本页为纯虚构数据示例，展示二维原理动画、实时参数滑块、逐项判定、过程曲线、设备平面位置、输入核对表与待确认清单的标准结构。实际项目请替换为真实设计输入。</p>
+</header>
+<main>
+<div class="sim">
+<nav id="cases" class="panel" aria-label="工况"></nav>
+<div>
+<div class="panel">
+<div class="stagehead"><b id="ttl"></b><span class="sp"></span>
+<label>厂区 <select id="st"><option value="1">示例厂区 A</option><option value="2">示例厂区 B</option></select></label>
+<button class="btn" id="pause">暂停</button><button class="btn" id="replay">重播</button></div>
+<div class="stagewrap"><svg id="stage" viewBox="0 0 1200 575" role="img" aria-label="加药流程动画"></svg></div>
+<div id="cap" aria-live="polite"></div>
+<div class="verdict"><div class="big" id="vb"></div><div><p id="vr"></p><p id="vf"></p></div></div>
+</div>
+<div class="low">
+<div class="panel pad"><h3>逐项判定</h3><div class="scroll"><table><thead><tr><th>检查项</th><th>算出来</th><th>限值</th><th>结果</th></tr></thead><tbody id="chk"></tbody></table></div></div>
+<div class="panel pad"><h3>改参数试试</h3><div id="ctls"></div><button class="btn" id="reset">恢复本工况默认值</button></div>
+</div>
+<div class="panel pad" style="margin-top:14px"><h3 id="cht"></h3><svg id="chart" viewBox="0 0 900 210" role="img" aria-label="过程曲线"></svg></div>
+</div>
+</div>
+
+<section class="doc"><h2>设备位置与实际管道走位（示例相对坐标）</h2>
+<div class="panel two"><svg id="plan" viewBox="0 0 640 520" role="img" aria-label="设备平面位置与管线走向图" style="width:100%"></svg>
+<div><p style="margin-top:0">设备、转弯走位、管廊立管、注入点与取样点均按模型与 ISO 坐标绘制（本示例使用虚构坐标），用于业主演示与 HAZOP 审查时核对真实走位与隔离边界。</p>
+<table><tbody>
+<tr><th>撬块到注入点高差</th><td>示例约 0.5–1.0 m，静压头差小于 1.5 psi，不是主导项。</td></tr>
+<tr><th>加药管实际长度</th><td>示例厂区 A：CH-101 经管廊转弯与 3 m 升降立管总长 <b>40.0 m</b>，CH-102 总长 <b>30.0 m</b>（平面折线与立管长度之和与计算值一致）；小流量摩阻可忽略，主要影响首次充满时间。</td></tr>
+<tr><th>注入点到在线取样点</th><td><b>示例仅相距 2.5 m。</b>小流量回流时药液尚未混匀就进入分析仪，导致读数跳动与频繁启停。</td></tr>
+</tbody></table><p class="src">多站项目须注明哪一站读了三维模型、哪几站仅按单线图长度估算；平面图应如实画出管线转弯与阀件顺序。</p></div></div></section>
+
+<section class="doc"><h2>封闭管段晒热：敏感性示例</h2><div class="panel pad scroll"><p style="margin-top:0">只计环境气温日较差（未计太阳直晒），用于演示“两头关死 + 日温差”如何导致塑料管线超压。实际项目须替换为厂址气象标准或最近气象站逐月数据。</p>
+<table><thead><tr><th>典型季节（虚构示例）</th><th>清晨最低 → 午后最高 °C</th><th>日升温 °C</th><th>初始 0 psig → 午后 psig</th><th>初始 41.5 psig → 午后 psig</th><th>塑料管件耐压 psig</th></tr></thead><tbody>
+<tr><td>冬季典型日</td><td>8 → 20</td><td>12</td><td>96，未超</td><td>138，未超</td><td>140</td></tr>
+<tr><td>春秋典型日</td><td>16 → 30</td><td>14</td><td>112，未超</td><td>154，超压</td><td>123</td></tr>
+<tr><td>夏季典型日</td><td>28 → 42</td><td>14</td><td>112，超压</td><td>154，超压</td><td>103</td></tr>
+<tr><td>极端高温日</td><td>32 → 48</td><td>16</td><td>128，超压</td><td>170，超压</td><td>93</td></tr>
+</tbody></table><p class="src">按虚构系数 8.0 psi/°C 估算，前提是两头完全关严且管内无气泡（保守上限）。午后最热时才关死的，当天不会涨压；冬季药液膨胀系数偏小，按常数估算结果偏高，仅作上限看。存在少量气泡会大幅削减压升；若管段无遮阳受太阳直晒，实际壁温会高于气温。</p></div></section>
+
+<section class="doc"><h2>设计输入核对表（示例格式）</h2><div class="panel scroll"><table><thead><tr><th>输入项</th><th>判断</th><th>示例设计输入</th><th>问题</th><th>建议</th></tr></thead><tbody id="inp"></tbody></table></div></section>
+
+<section class="doc"><h2>需要确认的问题（示例清单）</h2><div class="panel"><ol class="q">
+<li><b>平时谁来产生回流流量？</b>稳压泵 110 psig 停泵，小回流阀 120 psig 才开，平时没有回流就没有启动信号。需明确是人工定期开回流还是调整设定值。</li>
+<li><b>小回流用哪台流量计触发启泵？</b>主回流流量计量程过大（0–2000 gpm），低流量压差低于 1% 不可靠，建议改用小回流支路流量计。</li>
+<li><b>在线分析仪取样点与目标值如何统一？</b>取样点紧贴注入点下游会导致反复启停，需明确目标值是储罐余氯还是混合后瞬时值。</li>
+<li><b>双头加药泵能否单独停用某一泵头？</b>若共电机且无法单独脱开，单路加药时另一泵头会持续从安全阀回罐。</li>
+<li><b>撬内单向阀至末端切断阀之间的热膨胀泄压由谁补充？</b>撬内安全阀位于单向阀上游，保护不到单向阀下游封闭段。</li>
+</ol></div></section>
+
+<section class="doc"><h2>计算依据和假设（示例格式）</h2><div class="panel two">
+<div><h3>示例输入来源结构</h3><ul>
+<li>工艺 P&amp;ID（加药、补水、回流、泵组）：流程、阀门常开/常闭、联锁逻辑</li>
+<li>控制说明与阀门/流量计数据单：启停定值、大小阀分程顺序、量程</li>
+<li>厂家泵与安全阀数据表：排量、最小压差、安全阀回座差</li>
+<li>管线表（LDT）与管材压力-温度曲线：20°C/140 psig、50°C/90 psig、70°C/50 psig；70°C 以上无资料，不外推</li>
+<li>厂址气象数据：夏季典型日温差（示例取 14°C）</li></ul></div>
+<div><h3>明确标出的假设项</h3><ul>
+<li>药液比重按典型 10% 溶液取 1.12（可在滑块调整）</li>
+<li>末端单向阀与注射器压降合计假设 2 psi（可在滑块调整）</li>
+<li>封闭段压升系数取 8.0 psi/°C（无气泡保守上限；实际应按液体与管材物性计算区间）</li>
+<li>气泡按等温压缩滞留泵头；余氯模型不计水中衰减</li></ul>
+<p class="src">本模型用于工程校核演示，不能替代正式工艺与厂家计算书。</p></div></div></section>
+</main>
+<script>
+(function(){
+var $=function(id){return document.getElementById(id)};
+var NS='http://www.w3.org/2000/svg';
+__CALC__/* ---------- 画面 ---------- */
+function E(t,a,p,tx){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(tx!=null)e.textContent=tx;if(p)p.appendChild(e);return e}
+function T(x,y,s,o){o=o||{};return E('text',{x:x,y:y,'font-size':o.s||14,'text-anchor':o.a||'start','font-weight':o.b?700:400,fill:o.c||'#14252c'},o.p||S,s)}
+var S=$('stage'),CH=$('chart');
+E('rect',{x:28,y:175,width:410,height:245,rx:12,fill:'#eef2d9',stroke:'#7e8c33','stroke-width':2,'stroke-dasharray':'8 5'},S);
+T(42,199,'加药撬（示例 SKID-1）',{b:1,s:15,c:'#4a5708'});
+E('rect',{x:54,y:245,width:92,height:130,rx:8,fill:'#e2ea9e',stroke:'#66790a','stroke-width':2},S);
+T(100,305,'药罐',{a:'middle',b:1});T(100,324,'10% 溶液',{a:'middle',s:12,c:'#4a5708'});
+E('rect',{x:210,y:252,width:106,height:42,rx:6,fill:'#fff',stroke:'#3e545d','stroke-width':2},S);
+E('rect',{x:210,y:326,width:106,height:42,rx:6,fill:'#fff',stroke:'#3e545d','stroke-width':2},S);
+E('rect',{x:194,y:296,width:138,height:28,rx:4,fill:'#dbe4e8',stroke:'#5d717a'},S);
+T(263,315,'同一台电机',{a:'middle',s:12,c:'#33464f'});
+T(263,270,'泵头 1（回流）',{a:'middle',s:12.5,b:1});T(263,286,'0.001 gpm',{a:'middle',s:11.5,c:'#4f636c'});
+T(263,344,'泵头 2（补水）',{a:'middle',s:12.5,b:1});T(263,360,'0.012 gpm',{a:'middle',s:11.5,c:'#4f636c'});
+var els={};
+els.bub=E('circle',{cx:232,cy:273,r:0,fill:'#fff',stroke:'#b92f1a','stroke-width':2},S);
+E('rect',{x:995,y:165,width:175,height:290,rx:10,fill:'#dfedf5',stroke:'#4d7f9e','stroke-width':2},S);
+els.twat=E('rect',{x:997,y:245,width:171,height:208,rx:8,fill:'#b5d8ec'},S);
+T(1082,195,'储罐 A / B',{a:'middle',b:1,s:15});
+els.tcl=T(1082,220,'余氯：—',{a:'middle',s:13,c:'#234c66'});
+T(1082,442,'有效总容积 400,000 gal',{a:'middle',s:12,c:'#234c66'});
+var P={
+ w1:'M480 100 H1082 V165',
+ w2:'M480 520 H1082 V455',
+ d1:'M316 273 H460 V135 H690 V100',
+ d2:'M316 347 H460 V485 H690 V520',
+ s1:'M146 273 H210',
+ s2:'M146 347 H210',
+ r1:'M356 273 V215 H100 V245',
+ r2:'M356 347 V402 H100 V375'
+};
+var pel={};
+for(var k in P){
+ var isW=k[0]=='w',isR=k[0]=='r';
+ E('path',{d:P[k],fill:'none',stroke:isW?'#c5dbe8':isR?'#d7ddb8':'#d2dab0','stroke-width':isW?24:isR?5:8,'stroke-linecap':'round','stroke-linejoin':'round'},S);
+ pel[k]=E('path',{d:P[k],fill:'none',stroke:isW?'#2b7bb3':'#8aa300','stroke-width':isW?18:isR?3:5,'stroke-linecap':'round','stroke-linejoin':'round',opacity:isW?1:.35},S);
+ pel[k].L=pel[k].getTotalLength();
+}
+els.heat=E('path',{d:'M405 347 H460 V485 H580',fill:'none',stroke:'#b92f1a','stroke-width':10,'stroke-linecap':'round','stroke-linejoin':'round',opacity:0},S);
+els.over1=E('path',{d:'M642 135 H690 V100',fill:'none',stroke:'#b92f1a','stroke-width':10,opacity:0},S);
+els.over2=E('path',{d:'M642 485 H690 V520',fill:'none',stroke:'#b92f1a','stroke-width':10,opacity:0},S);
+var dotG=E('g',{},S);
+function valve(x,y,lb){var g=E('g',{},S);var r=E('rect',{x:x-22,y:y-13,width:44,height:26,rx:4,fill:'#fff',stroke:'#3e545d','stroke-width':2},g);var tx=T(x,y+4,lb,{a:'middle',s:11.5,b:1,p:g});return {g:g,r:r,t:tx}}
+els.rv1=valve(356,215,'安全阀');els.rv2=valve(356,402,'安全阀');
+els.xv1=valve(560,135,'XV-1');els.xv2=valve(560,485,'XV-2');
+function chk(x,y){E('polygon',{points:(x-8)+','+(y-7)+' '+(x+8)+','+y+' '+(x-8)+','+(y+7),fill:'#fff',stroke:'#3e545d','stroke-width':1.8},S);E('line',{x1:x+8,y1:y-7,x2:x+8,y2:y+7,stroke:'#3e545d','stroke-width':2},S)}
+chk(402,273);chk(402,347);chk(642,135);chk(642,485);
+T(402,258,'撬内单向阀',{a:'middle',s:11,c:'#4f636c'});T(642,120,'末端单向阀',{a:'middle',s:11,c:'#4f636c'});T(642,509,'末端单向阀',{a:'middle',s:11,c:'#4f636c'});
+E('circle',{cx:690,cy:100,r:8,fill:'#fff',stroke:'#4a5708','stroke-width':2.5},S);
+E('circle',{cx:690,cy:520,r:8,fill:'#fff',stroke:'#4a5708','stroke-width':2.5},S);
+T(690,78,'回流注入点 INJ-1',{a:'middle',s:12.5,b:1});T(690,554,'补水注入点 INJ-2',{a:'middle',s:12.5,b:1});
+els.pv=valve(525,100,'小回流阀');T(525,78,'120 psig 开',{a:'middle',s:11,c:'#4f636c'});
+E('circle',{cx:605,cy:100,r:14,fill:'#fff',stroke:'#2b7bb3','stroke-width':2},S);T(605,104,'FT',{a:'middle',s:11,b:1});T(605,78,'主回流流量计',{a:'middle',s:11,c:'#4f636c'});
+E('circle',{cx:580,cy:520,r:14,fill:'#fff',stroke:'#2b7bb3','stroke-width':2},S);T(580,524,'FT',{a:'middle',s:11,b:1});T(580,554,'补水流量计',{a:'middle',s:11,c:'#4f636c'});
+E('rect',{x:765,y:44,width:148,height:36,rx:6,fill:'#fff',stroke:'#3e545d','stroke-width':1.8},S);
+E('line',{x1:800,y1:80,x2:800,y2:100,stroke:'#3e545d','stroke-width':2},S);
+els.ae=T(839,67,'分析仪 AT-1：—',{a:'middle',s:12.5,b:1});
+T(745,123,'仅 2.5 m',{a:'middle',s:11.5,c:'#b92f1a',b:1});
+E('text',{x:925,y:84,'font-size':13,fill:'#234c66','font-weight':700},S,'回流主管 W-201（去储罐）');
+E('text',{x:785,y:554,'font-size':13,fill:'#234c66','font-weight':700},S,'补水主管 W-102（供水来）');
+els.pbox=E('rect',{x:54,y:434,width:360,height:54,rx:8,fill:'#fff',stroke:'#9eb0b8','stroke-width':1.5},S);
+els.ptx=T(70,457,'加药泵出口压力：0 psig',{b:1,s:14});
+els.preq=T(70,477,'打进去需要：—',{s:12.5,c:'#4f636c'});
+els.sr=E('rect',{x:54,y:40,width:142,height:52,rx:10,fill:'#fff',stroke:'#9eb0b8','stroke-width':2},S);
+els.stx=T(125,75,'—',{a:'middle',b:1,s:24});
+var PT={};function mk(k,n,r,c){PT[k]=[];for(var i=0;i<n;i++)PT[k].push(E('circle',{r:r,fill:c,opacity:0},dotG))}
+mk('w1',16,4.5,'#e3f2fb');mk('w2',16,4.5,'#e3f2fb');
+mk('d1',12,4,'#4e5d00');mk('d2',12,4,'#4e5d00');
+mk('r1',8,3.2,'#b92f1a');mk('r2',8,3.2,'#b92f1a');
+var plume={w1:[],w2:[]};
+['w1','w2'].forEach(function(k){var y=k=='w1'?100:520;for(var i=0;i<14;i++)plume[k].push(E('circle',{cx:690,cy:y,r:5.5,fill:'#8aa300',opacity:0},dotG))});
+function dots(k,on,t,spd,maxFrac){var a=PT[k],L=pel[k].L,n=a.length;for(var i=0;i<n;i++){if(!on){a[i].setAttribute('opacity',0);continue}var u=(i/n+t*spd)%1;if(maxFrac!=null&&u>maxFrac){a[i].setAttribute('opacity',0);continue}var p=pel[k].getPointAtLength(u*L);a[i].setAttribute('cx',p.x);a[i].setAttribute('cy',p.y);a[i].setAttribute('opacity',.9)}}
+function plm(k,on,t){var y=k=='w1'?100:520;plume[k].forEach(function(c,i){var u=(i/14+t*.28)%1;c.setAttribute('cx',695+u*300);c.setAttribute('cy',y+Math.sin(i*1.7+t*3)*4);c.setAttribute('opacity',on?.85*(1-u*.3):0)})}
+/* ---------- 状态与动画 ---------- */
+var cur=0,sta=1,par={},O=null,t=0,play=true,last=0;
+function def(i){var p={},k;for(k in D)p[k]=D[k];for(k in CASES[i].p)p[k]=CASES[i].p[k];return p}
+function phase(){var C=O.C,k=C.k,b=O.m;
+ if(k=='heat'){if(t<3)return '补水结束，加药泵停，切断阀关。撬内单向阀到末端切断阀之间的药液被两头关死。';if(t<11)return '封闭段升温 '+f(Math.min(1,(t-3)/8)*par.dT,1)+'°C，压力升到 '+f(pmain(t),0)+' psig。';return O.overT?'最终温度 '+f(O.T1,0)+'°C，超出 70°C 资料范围（不外推），压力估算约 '+f(O.Pt,0)+' psig。':'封闭段压力约 '+f(O.Pt,0)+' psig，塑料管件耐压 '+f(O.rate,0)+' psig。'}
+ if(t<2)return '1. 先看启动条件：'+O.ck[0][0]+'（'+O.ck[0][1]+'，要求 '+O.ck[0][2]+'）。';
+ if(!O.start)return '2. 条件不满足，切断阀不开，加药泵不启动。';
+ if(t<3.2)return '2. 启动条件满足，先打开切断阀。';
+ if(t<6)return '3. 加药泵启动，压力升至 '+f(pmain(t),0)+' psig（需要 '+f(b.req,1)+' psig）。';
+ if(k=='gas')return b.inj>0?'4. 气泡较小，泵头仍能顶开单向阀。':'4. 泵头压缩气泡，压力不够，单向阀打不开。';
+ if(b.inj<=0)return '4. 压力先到安全阀设定，安全阀起跳，药全部回流药罐。';
+ if(k=='fill')return '4. 空管注药中（演示加速，约 1 秒 = '+f(O.tf/8,1)+' 小时）。';
+ if(k=='cl'){var c=clAt(t);return c.on?'4. 泵运行中，取样读数 '+f(c.read,2)+' ppm，储罐内 '+f(c.base,2)+' ppm。':'4. 读数到 1.20 停加药泵；药团流走后读数掉回罐内值，再次启泵。'}
+ return '4. 单向阀打开，药液进入主管随水流进储罐。'}
+var cl=[];function mkCl(){cl=[];if(!O||O.C.k!='cl')return;var b=0,on=true,dt=.05,hold=0;for(var x=0;x<=24;x+=dt){var rd=b+(on?O.dz:0);cl.push({t:x,base:b,read:rd,on:on});if(on){b+=O.dz*.005*(par.q*1440/400000);if(rd>=1.2){on=false;hold=x}}else if(x-hold>.5&&b<=.3)on=true}}
+function clAt(x){return cl[Math.min(cl.length-1,Math.max(0,Math.round((x-6)/.05)))]||{base:0,read:0,on:true}}
+function pmain(tt){var k=O.C.k;if(k=='heat')return O.P0+(O.Pt-O.P0)*Math.max(0,Math.min(1,(tt-3)/8));if(!O.start||tt<3.2)return 0;var u=Math.min(1,(tt-3.2)/2.6);if(k=='gas'&&O.m.inj<=0)return u*Math.max(0,O.m.P)*(.55+.45*Math.abs(Math.sin(tt*3)));return O.m.P*u}
+function draw(){
+ var C=O.C,k=C.k,h=k=='heat',r=C.path!='f',fi=C.path!='r',gas=k=='gas'&&O.m.inj<=0;
+ var c=k=='cl'?clAt(t):null,run=!h&&O.start&&t>3.2,up=run&&t>5.8;
+ if(c&&t>6&&!c.on){run=false;up=false}
+ var xo1=O.start&&r&&t>2&&!h&&!(c&&!run&&t>6),xo2=O.start&&fi&&t>2&&!h;
+ els.xv1.r.setAttribute('fill',xo1?'#dcefe4':'#f8dcd6');els.xv2.r.setAttribute('fill',xo2?'#dcefe4':'#f8dcd6');
+ var flow1=r&&(k=='auto'?O.start:par.q>0),flow2=!h&&fi&&par.q>0;
+ els.pv.r.setAttribute('fill',flow1?'#dcefe4':'#f8dcd6');
+ dots('w1',flow1,t,.24);dots('w2',flow2,t,.34);
+ var T6=Math.max(0,t-5.8),fr1=1,fr2=1;
+ if(k=='fill'){fr2=Math.min(1,T6/8);fr1=Math.min(1,T6/(8*O.tr/O.tf))}
+ var i1=up&&O.h1.inj>0&&xo1,i2=up&&O.h2.inj>0&&xo2;
+ pel.d1.setAttribute('opacity',r?(up?.95:.35):.15);pel.d2.setAttribute('opacity',fi?(up?.95:.35):.15);
+ dots('d1',i1,t,.28,k=='fill'?fr1:1);dots('d2',i2,t,.28,k=='fill'?fr2:1);
+ plm('w1',i1&&fr1>=1,t);plm('w2',i2&&fr2>=1,t);
+ var rl1=up&&O.h1.rel>0,rl2=up&&O.h2.rel>0;
+ if(gas&&up){rl1=false}
+ pel.r1.setAttribute('opacity',rl1?.9:.15);pel.r2.setAttribute('opacity',rl2?.9:.15);
+ dots('r1',rl1,t,.45);dots('r2',rl2,t,.45);
+ els.rv1.r.setAttribute('fill',rl1?'#f8dcd6':'#fff');els.rv2.r.setAttribute('fill',rl2?'#f8dcd6':'#fff');
+ els.bub.setAttribute('r',k=='gas'?Math.max(0,Math.min(11,par.vg*55*(1-.25*Math.abs(Math.sin(t*3))))):0);
+ var hs=h?Math.max(0,Math.min(1,(t-3)/8)):0;
+ els.heat.setAttribute('opacity',h?(.25+.75*hs):0);
+ var overR=!h&&(O.overT||par.pfw>O.rate);
+ els.over1.setAttribute('opacity',overR&&r?(.55+.45*Math.sin(t*5)):0);
+ els.over2.setAttribute('opacity',overR&&fi?(.55+.45*Math.sin(t*5)):0);
+ var pm=pmain(t);
+ els.ptx.textContent=(h?'封闭段压力：':'加药泵出口压力：')+f(pm,1)+' psig';
+ els.preq.textContent=h?(O.overT?'已超 70°C 资料范围（不外推）':'塑料管件耐压：'+f(O.rate,0)+' psig（'+f(O.T1,0)+'°C）'):'打进去需要 '+f(O.m.req,1)+' psig｜安全阀 '+f(par.set,0)+' psig';
+ els.ae.textContent=k=='cl'?'分析仪 AT-1：'+f(t<6?0:c.read,2)+' ppm':(i1&&fr1>=1?'分析仪 AT-1：'+f(C.path=='b'?ppm(O.h1.inj,80,par.sg):O.dose,2)+' ppm':'分析仪 AT-1：0.00 ppm');
+ els.tcl.textContent=k=='cl'?'储罐余氯：'+f(t<6?0:c.base,2)+' ppm':((i1&&fr1>=1)||(i2&&fr2>=1)?'注入后约 '+f(O.dose,2)+' ppm':'本工况无药进罐');
+ els.twat.setAttribute('fill',(i1&&fr1>=1)||(i2&&fr2>=1)?'#99ccb8':'#b5d8ec');
+ $('cap').textContent=phase();chart()}
+function chart(){CH.textContent='';var k=O.C.k,x0=56,x1=770,y0=176,y1=14,TM=k=='cl'?24:16,W=x1-x0,H=y0-y1,ser=[],lim=[],ym,i;
+ if(k=='cl'){$('cht').textContent='在线分析仪读数与储罐余氯（ppm，示意时间轴）';ym=1.6;ser=[{c:'#2b7bb3',n:'取样读数',f:function(x){return x<6?0:clAt(x).read}},{c:'#66790a',n:'储罐余氯',f:function(x){return x<6?0:clAt(x).base}}];lim=[[1.2,'1.20 停泵'],[.3,'0.30 以下才启']]}
+ else if(k=='fill'){$('cht').textContent='加药管充满程度（%）';ym=110;ser=[{c:'#66790a',n:'补水加药管',f:function(x){return 100*Math.max(0,Math.min(1,(x-5.8)/8))}},{c:'#2b7bb3',n:'回流加药管',f:function(x){return 100*Math.max(0,Math.min(1,(x-5.8)/(8*O.tr/O.tf)))}}];lim=[[100,'充满才有药']]}
+ else{$('cht').textContent=k=='heat'?'封闭段压力（psig）':'加药泵出口压力（psig）';ser=[{c:'#66790a',n:k=='heat'?'封闭段':'加药泵出口',f:pmain}];lim=k=='heat'?(O.overT?[[50,'70°C 上限 50（已超温）']]:[[O.rate,'塑料管材耐压 '+f(O.rate,0)]]):[[par.set,'安全阀 '+f(par.set,0)],[O.m.req,'打进去需要 '+f(O.m.req,0)]];ym=Math.max(70,O.m.req*1.12,par.set*1.15,k=='heat'?Math.max(O.Pt,O.overT?50:O.rate)*1.12:0)}
+ var X=function(v){return x0+v/TM*W},Y=function(v){return y0-v/ym*H};
+ for(i=0;i<=4;i++){var g=ym*i/4;E('path',{d:'M'+x0+' '+Y(g)+'H'+x1,stroke:'#dbe3e6'},CH);E('text',{x:x0-8,y:Y(g)+4,'font-size':12,'text-anchor':'end'},CH,f(g,ym<5?1:0))}
+ var ly=[];lim.slice().sort(function(a,b){return b[0]-a[0]}).forEach(function(l){var y=Y(l[0]),yy=y+4;if(ly.length&&yy-ly[ly.length-1]<15)yy=ly[ly.length-1]+15;ly.push(yy);E('path',{d:'M'+x0+' '+y+'H'+x1,stroke:'#b92f1a','stroke-width':1.5,'stroke-dasharray':'6 4'},CH);E('text',{x:x1+8,y:yy,'font-size':12.5,fill:'#b92f1a'},CH,l[1])});
+ var tm=Math.min(t,TM);ser.forEach(function(s,j){var d='';for(var x=0;x<=tm;x+=.05)d+=(d?'L':'M')+X(x).toFixed(1)+' '+Y(s.f(x)).toFixed(1);if(d)E('path',{d:d,fill:'none',stroke:s.c,'stroke-width':2.5,'stroke-linejoin':'round'},CH);E('rect',{x:x0+j*120,y:192,width:14,height:4,fill:s.c},CH);E('text',{x:x0+20+j*120,y:199,'font-size':12.5},CH,s.n)})}
+/* ---------- 界面 ---------- */
+function refresh(){O=calc(cur,par,sta);mkCl();var w=why(cur,par,O,sta);$('ttl').textContent=O.C.n;$('vb').textContent=VT[O.v];$('vb').className='big '+O.v;$('vr').textContent=w[0];$('vf').textContent=w[1];
+ var c={ok:'#1c7348',edge:'#a86100',fail:'#b92f1a'}[O.v];els.sr.setAttribute('stroke',c);els.stx.setAttribute('fill',c);els.stx.textContent=VT[O.v];
+ $('chk').textContent='';O.ck.forEach(function(r){var tr=document.createElement('tr');r.slice(0,3).forEach(function(v,i){var td=document.createElement('td');if(i)td.className='n';td.textContent=v;tr.appendChild(td)});var td=document.createElement('td'),s=document.createElement('span');s.className='tag '+r[3];s.textContent={ok:'通过',edge:'临界',fail:'不通过',note:'提醒'}[r[3]];td.appendChild(s);tr.appendChild(td);$('chk').appendChild(tr)});
+ [].forEach.call($('cases').children,function(b,i){b.setAttribute('aria-pressed',i==cur);var v=i==cur?O.v:calc(i,def(i),sta).v,g=b.firstChild;g.className='tag '+v;g.textContent=VT[v]});draw()}
+function ctl(){var B=$('ctls');B.textContent='';O.C.c.forEach(function(k){var q=PAR[k],l=document.createElement('label');l.className='ctl';var s=document.createElement('span');s.textContent=q[0];var o=document.createElement('output'),i=document.createElement('input');i.type='range';i.min=q[2];i.max=q[3];i.step=q[4];if(k=='q'&&O.C.path=='r'){i.max=400;i.step=5}i.value=par[k];i.id='in_'+k;var dec=q[4]<.1?2:q[4]<1?1:0,sh=function(){o.textContent=f(par[k],dec)+' '+q[1]};i.oninput=function(){par[k]=+i.value;sh();refresh()};sh();l.appendChild(s);l.appendChild(o);l.appendChild(i);B.appendChild(l)})}
+function go(i){cur=i;par=def(i);t=0;refresh();ctl()}
+CASES.forEach(function(c,i){var b=document.createElement('button');b.appendChild(document.createElement('span'));var s=document.createElement('span');s.textContent=c.n;b.appendChild(s);b.onclick=function(){go(i);setPlay(true)};$('cases').appendChild(b)});
+function setPlay(v){play=v;$('pause').textContent=v?'暂停':'继续'}
+$('pause').onclick=function(){setPlay(!play)};$('replay').onclick=function(){t=0;setPlay(true);draw()};$('reset').onclick=function(){go(cur)};$('st').onchange=function(){sta=+this.value;t=0;refresh()};
+function loop(n){var d=Math.min(.05,(n-last)/1000);last=n;if(play){t+=d;draw()}requestAnimationFrame(loop)}
+/* ---------- 平面图（实际转弯走位：与模型/ISO 坐标一致，含 3 m 升降立管总长 CH-101=40.0 m、CH-102=30.0 m） ---------- */
+(function(){var P=$('plan'),k=12,X=function(e){return 140+(e+10)*k},Y=function(n){return 450-(n+14)*k},A=function(t,a,x){return E(t,a,P,x)};
+ var L=function(e,n,s,dx,dy,a){A('text',{x:X(e)+dx,y:Y(n)+dy,'font-size':13,'text-anchor':a||'start'},s)};
+ [[-4,'储罐 A'],[12,'储罐 B']].forEach(function(z){A('circle',{cx:X(16),cy:Y(z[0]),r:5.5*k,fill:'#cfe4f1',stroke:'#4d7f9e','stroke-width':2});L(16,z[0],z[1],0,5,'middle')});
+ A('rect',{x:X(-1.5),y:Y(-8.5),width:4*k,height:3*k,fill:'#e6edb0',stroke:'#66790a','stroke-width':2});L(-1.5,-10,'加药撬',-6,4,'end');
+ A('circle',{cx:X(-4),cy:Y(-6),r:.8*k,fill:'#fff',stroke:'#3e545d','stroke-width':2});L(-4,-6,'过滤器',0,-14,'middle');
+ var poly=function(pts,c,w){var d=pts.map(function(p,i){return (i?'L':'M')+X(p[0])+' '+Y(p[1])}).join('');A('path',{d:d,fill:'none',stroke:c,'stroke-width':w,'stroke-linejoin':'round','stroke-linecap':'round'})};
+ /* CH-101 (40.0 m = 2.5+10+3up+13+6+3dn+2.5) & CH-102 (30.0 m = 1.5+7.5+3up+8+4.5+3dn+2.5), separated on rack */
+ poly([[0,-10],[0,-12.5],[10,-12.5],[10,0.5],[4,0.5],[4,-2]],'#66790a',2.8);
+ poly([[1,-10],[1,-11.5],[8.5,-11.5],[8.5,-3.5],[4,-3.5],[4,-6]],'#92a814',2.4);
+ [[10,-12.5],[4,0.5],[8.5,-11.5],[4,-3.5]].forEach(function(p){A('circle',{cx:X(p[0]),cy:Y(p[1]),r:3.5,fill:'#fff',stroke:'#4a5708','stroke-width':1.6})});
+ L(10,-12.5,'管廊通道 (EL +4.5 m)',10,16);
+ [[4,-0.3,'XV-1'],[4,-4.4,'XV-2']].forEach(function(z){A('rect',{x:X(z[0])-4,y:Y(z[1])-4,width:8,height:8,fill:'#fff',stroke:'#3e545d','stroke-width':1.5});L(z[0],z[1],z[2],-8,4,'end')});
+ [[4,-2,'#66790a'],[4,-6,'#66790a'],[6.5,-2,'#b92f1a']].forEach(function(z){A('circle',{cx:X(z[0]),cy:Y(z[1]),r:5,fill:z[2]})});
+ A('path',{d:'M'+X(6.5)+' '+(Y(-2)-6)+'L'+X(6.5)+' '+Y(5.5),stroke:'#b92f1a','stroke-width':1.2,'stroke-dasharray':'3 2'});
+ L(6.5,5.5,'在线取样点 AT-1',0,-6,'middle');L(4,-2,'回流注入点 INJ-1',-10,4,'end');L(4,-6,'补水注入点 INJ-2',-10,18,'middle');
+ A('path',{d:'M40 60V20M34 30L40 18L46 30',stroke:'#14252c','stroke-width':2,fill:'none'});A('text',{x:52,y:32,'font-size':13},'北');
+ A('path',{d:'M440 495H'+(440+10*k)+'M440 489V501M'+(440+10*k)+' 489V501',stroke:'#14252c','stroke-width':2,fill:'none'});A('text',{x:440+5*k,y:485,'font-size':13,'text-anchor':'middle'},'10 m')})();
+/* ---------- 输入核对表（示例条目） ---------- */
+[['补水加药量','ok','0.012 gpm 配 1000 gpm','约 1.28 ppm，位于目标 1.0–2.5 内。','投用时按实测余氯微调冲程。'],
+['回流小泵头冲程','edge','0.001 gpm 配 80 gpm，冲程占比过低','浓度达标，但低冲程百分比运行计量误差大。','换小规格泵头，或加大回流改间歇加药。'],
+['回流启动逻辑','fail','稳压泵 110 停，小回流阀 120 开','存在 10 psi 死区，平时没有回流信号，加药泵不会自动启动。','工艺改设定，或写明人工回流周期。'],
+['回流流量计','edge','主回流流量计 0–2000 gpm，80 gpm 启泵','80 gpm 时压差低于满量程 1%，启泵信号不可靠。','启泵信号改用小回流支路流量计。'],
+['小回流阀背压','edge','选型按阀后 30–40 psig，实际回常压储罐','阀后实际背压可能远低于设计值，存在阻塞流与气蚀风险。','按实际阀后压力复核阀门选型。'],
+['辅助联锁（pH 冻结）','edge','pH 超出范围时冻结在线分析仪读数并继续参与控制','若冻结在启泵值以下会持续加药，冻结在高值则永不启动。','pH 超限时停止自动加药，转人工确认。'],
+['在线分析仪位置','fail','≤0.30 启、≥1.20 停，取样点在注入点下游 2.5 m','测到刚注入的药，导致反复启停且储罐上不去 0.30 ppm。','取样点移至上游或储罐，重定启停值。'],
+['注入点压力多文件冲突','fail','管线表 40；阀门单 30–40；早期 FEED 130；流量计单 110；泵表 35','同一注入点在不同专业文件数值矛盾，直接影响泵选型与安全阀设定。','由工艺牵头统一操作压力并更新各专业数据表。'],
+['安全阀与背压','edge','安全阀 60 psig（回座差 5 psi）','正常 40 psig 可用；补水侧超 53.5 psig 进入回座区，超 58.5 psig 无法注入。','核实注入点真实背压并留足回座裕量。'],
+['塑料管材耐压','fail','管线设计 160 psig；管件 70°C 仅 50 psig','末端单向阀后直接承受主管压力，存在超压风险。','降设计压力加超压保护或改用耐压管材。'],
+['药液比重数据','fail','厂家数据表错按水的比重 1.0 填写','按 1.0 算出的有效投加量比实际（约 1.12）偏低约 11%。','请厂家按真实浓度药液比重更正数据表。'],
+['热膨胀泄压','fail','撬内安全阀在单向阀上游','停泵关阀后封闭段晒热憋压，无泄压途径。','补充热膨胀泄压阀。'],
+['首次空管充满','edge','1" 管长 30–40 m','小流量泵充满空管需数小时至数天。','开车前预先灌满并排气。']
+].forEach(function(r){var tr=document.createElement('tr'),n={ok:'可以',edge:'偏紧',fail:'要改'};[r[0],null,r[2],r[3],r[4]].forEach(function(v,i){var td=document.createElement('td');if(i==1){var s=document.createElement('span');s.className='tag '+r[1];s.textContent=n[r[1]];td.appendChild(s)}else td.textContent=v;tr.appendChild(td)});$('inp').appendChild(tr)});
+window.SIM={calc:calc,def:def,CASES:CASES,why:why,seek:function(x){t=x;setPlay(false);draw()},go:go};
+go(0);if(matchMedia('(prefers-reduced-motion:reduce)').matches){t=12;setPlay(false);draw()}
+requestAnimationFrame(function(n){last=n;loop(n)});
+})();
+</script>
+</body>
+</html>
