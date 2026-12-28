@@ -1,0 +1,17 @@
+{
+  "work": "work",
+  "model": "C:\\path\\to\\model.nwd",
+  "iso_dir": "C:\\path\\to\\ISO",
+  "scene_dir": "scene",
+  "origin": [1000, 2000, 100],
+  "line_regex": "^(W|CH)-",
+  "tag_regex": "-(PCV|LV|XV|FT)|Check",
+  "dump": [
+    {"id": "lines", "path": ["Unit01.nwd", "Piping", "AboveGround"], "match": "^W-10"}
+  ],
+  "equip": [],
+  "routes": [
+    {"name": "r1", "lines": "W-101 W-102", "from": [0, 0, 0], "to": [10, 0, 0]}
+  ],
+  "page2d": {"template": "scene/page2d.html", "out": "二维动态模拟.html"}
+}
