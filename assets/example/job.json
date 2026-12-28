@@ -1,0 +1,67 @@
+{
+  "work": "work",
+  "model": "C:\\path\\to\\PlantA_Model.nwd",
+  "iso_dir": "C:\\path\\to\\ISO",
+  "iso_exclude": "SUP_001|SUP_002",
+  "bom_glued": ["MAT\\d{6}\\D*?([\\d.]+) M$"],
+  "scene_dir": "scene",
+  "origin": [1000, 2000, 100],
+  "line_regex": "^(W|CH)-",
+  "tag_regex": "-(PCV|LV|XV|FT|AT|PRV)|Check",
+  "dump": [
+    {"id": "dose", "path": ["AllUnits","Unit01.nwd","PlantA","Area01","Piping","AboveGround"], "match": "^CH-"},
+    {"id": "water", "path": ["AllUnits","Unit01.nwd","PlantA","Area01","Piping","WaterArea"], "match": "^W-"},
+    {"id": "equip", "path": ["AllUnits","Unit01.nwd","PlantA","Area01","Equipment"], "match": "^FLT-|^INJ-|^SKID-", "prefix": "EQ_"},
+    {"id": "skid", "path": [], "match": "DosingSkid", "name": "skid", "prefix": "VN_"},
+    {"id": "jockey", "path": [], "match": "JockeyPump", "name": "jockey", "prefix": "VN_"},
+    {"id": "mainpump", "path": [], "match": "MainPump", "name": "mainpump", "prefix": "VN_"},
+    {"id": "standby", "path": [], "match": "StandbyPump", "name": "standby", "prefix": "VN_"},
+    {"id": "tankA", "path": [], "match": "StorageTankA", "name": "tankA", "prefix": "VN_"},
+    {"id": "tankB", "path": [], "match": "StorageTankB", "name": "tankB", "prefix": "VN_"}
+  ],
+  "equip": [
+    {"file": "VN_skid.bin", "group": "SKF", "cell": 0.02, "min": 0.06, "split": [{"match": "PIPING", "group": "SKP"}, {"match": "CABLE", "group": ""}]},
+    {"file": "VN_jockey.bin", "group": "JOCK", "cell": 0.016, "min": 0.04},
+    {"file": "VN_mainpump.bin", "group": "MAINP", "cell": 0.02, "min": 0.05},
+    {"file": "VN_standby.bin", "group": "STBY", "cell": 0.02, "min": 0.05},
+    {"file": "VN_tankA.bin", "group": "TKA", "cell": 0.09, "min": 0.25},
+    {"file": "VN_tankB.bin", "group": "TKB", "cell": 0.09, "min": 0.25},
+    {"file": "EQ_FLT-*.bin", "group": "FILT", "cell": 0.012, "min": 0},
+    {"file": "EQ_INJ-*.bin", "group": "INJ", "cell": 0.012, "min": 0}
+  ],
+  "routes": [
+    {"name": "dose1", "lines": "CH-101", "from": [0, -10, 1.5], "to": [4, -2, 1.5]},
+    {"name": "dose2", "lines": "CH-102", "from": [1, -10, 1.5], "to": [4, -6, 1.5]},
+    {"name": "s_jp", "lines": "W-301", "from": [10, -4, 1.0], "to": [-6, 2, 1.0]},
+    {"name": "s_mp", "lines": "W-301", "from": [10, -4, 1.0], "to": [-6, -2, 1.0]},
+    {"name": "s_sb", "lines": "W-301", "from": [10, 12, 1.0], "to": [-6, 8, 1.0]},
+    {"name": "jp_hdr", "lines": "W-302 W-303", "from": [-6, 2, 1.5], "to": [6, -12, 0.0]},
+    {"name": "mp_hdr", "lines": "W-303", "from": [-6, -2, 1.5], "to": [6, 16, 0.0]},
+    {"name": "sb_hdr", "lines": "W-303", "from": [-6, 8, 1.5], "to": [6, 16, 0.0]},
+    {"name": "rec_small_1", "lines": "W-302 W-303 W-202", "from": [-6, 2, 1.5], "to": [4, 2, 1.5], "temp": true},
+    {"name": "rec_small_2A", "lines": "W-202 W-201 W-203", "from": [4, 2, 1.5], "to": [16, -4, 8.0], "temp": true},
+    {"name": "rec_small_2B", "lines": "W-202 W-201 W-203", "from": [4, 2, 1.5], "to": [16, 12, 8.0], "temp": true},
+    {"name": "recA", "join": ["rec_small_1", "rec_small_2A"]},
+    {"name": "recB", "join": ["rec_small_1", "rec_small_2B"]},
+    {"name": "mp_rec_1", "lines": "W-303 W-202", "from": [-6, -2, 1.5], "to": [4, 2, 1.5], "temp": true},
+    {"name": "mp_recA", "join": ["mp_rec_1", "rec_small_2A"]},
+    {"name": "mp_recB", "join": ["mp_rec_1", "rec_small_2B"]},
+    {"name": "fill1", "lines": "W-101", "from": [-4, -10, 0.0], "to": [-4, -6, 2.5]},
+    {"name": "fillA", "lines": "W-102 W-103", "from": [-4, -6, 1.5], "to": [10, -4, 8.0]},
+    {"name": "fillB", "lines": "W-102 W-104", "from": [-4, -6, 1.5], "to": [10, 12, 8.0]},
+    {"name": "tst_mp", "lines": "W-303 W-304", "from": [-6, -2, 1.5], "to": [16, -4, 8.0]}
+  ],
+  "page3d": {
+    "out": "加药系统三维演示.html",
+    "title": "化学加药系统三维演示（示例）",
+    "sub": "示例水处理区。全虚构模型坐标与参数，展示管线流动、注入点混合与封闭段超压模式。",
+    "cases_h": "加药工况",
+    "modes_h": "水泵运行演示",
+    "follow": "跟着药走一遍",
+    "fat": "加药管加粗显示（实际为小口径管）"
+  },
+  "page2d": {
+    "template": "scene/page2d.html",
+    "out": "化学加药动态模拟.html"
+  }
+}
