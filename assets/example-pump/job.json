@@ -1,0 +1,31 @@
+{
+  "work": "work",
+  "geometry_mode": "iso",
+  "length_unit": "m",
+  "pressure_unit": "kPag",
+  "flow_unit": "m3/h",
+  "temp_unit": "C",
+  "origin": [0, 0, 0],
+  "csv_lines": "lines.csv",
+  "csv_equip": "equip.csv",
+  "scene_dir": "scene",
+  "routes": [
+    {"name": "suc", "lines": "P-101"},
+    {"name": "dis", "lines": "P-102"},
+    {"name": "rec", "lines": "P-103"},
+    {"name": "rel", "lines": "P-104"}
+  ],
+  "page2d": {
+    "template": "scene/page2d.html",
+    "out": "离心泵输送工况模拟.html"
+  },
+  "page3d": {
+    "out": "离心泵输送三维演示.html",
+    "title": "离心泵输送系统三维演示（通用示例）",
+    "sub": "纯虚构公制 DN 离心泵系统（无 Navisworks，由 lines.csv / equip.csv 直出），演示高位管廊（EL +18 m）、汽蚀、最小流量回流与憋压泄放。",
+    "cases_h": "运行工况",
+    "modes_h": "流路演示",
+    "follow": "沿主管跟踪",
+    "fat": "小口径支管加粗"
+  }
+}
