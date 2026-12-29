@@ -3,13 +3,44 @@ $ErrorActionPreference='Stop'
 function Read-Job([string]$File){
  $f=(Resolve-Path -LiteralPath $File).Path;$j=[IO.File]::ReadAllText($f)|ConvertFrom-Json;$base=Split-Path $f
  $full={param($p)
+  $p=$p.Trim()
   if($p -match '^[A-Za-z]:(?![\\/])'){throw "job.json: drive-relative path is not allowed: '$p' (use an absolute path like C:\... or a path relative to job.json)"}
   if([IO.Path]::IsPathRooted($p)){$p}else{[IO.Path]::GetFullPath((Join-Path $base $p))}}
- if(!$j.work){$j|Add-Member work 'work' -Force}
- foreach($k in 'work','model','iso_dir','scene_dir','csv_lines','csv_equip','navisworks_dir'){if($j.$k){$j.$k=& $full $j.$k}}
+ if(!$j.work -or [string]::IsNullOrWhiteSpace([string]$j.work)){$j|Add-Member work 'work' -Force}
+ foreach($k in 'work','model','iso_dir','scene_dir','csv_lines','csv_equip','navisworks_dir'){
+  if($j.PSObject.Properties[$k]){
+   if([string]::IsNullOrWhiteSpace([string]$j.$k)){$j.$k=''}
+   else{$j.$k=& $full ([string]$j.$k)}
+  }
+ }
+ if($j.PSObject.Properties['models'] -and $null -ne $j.models){
+  $ml=New-Object Collections.Generic.List[string]
+  foreach($m in @($j.models)){
+   if(![string]::IsNullOrWhiteSpace([string]$m)){$ml.Add((& $full ([string]$m)))}
+  }
+  $j.models=$ml.ToArray()
+ }
  foreach($k in 'page3d','page2d'){if($j.$k){foreach($q in 'out','template'){if($j.$k.$q){$j.$k.$q=& $full $j.$k.$q}}}}
  if(@($j.origin).Count -ne 3){throw 'job.json: origin must be [E, N, EL] in metres'}
  [void](New-Item -ItemType Directory -Force $j.work);$j}
+# Returns deduplicated ordered list of configured Navisworks model paths (from 'model' and/or 'models[]')
+function Get-JobModels($J){
+ $out=New-Object Collections.Generic.List[string]
+ $seen=New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+ if($J -and $J.PSObject.Properties['model'] -and ![string]::IsNullOrWhiteSpace([string]$J.model)){
+  $p=([string]$J.model).Trim()
+  if($seen.Add($p)){$out.Add($p)}
+ }
+ if($J -and $J.PSObject.Properties['models'] -and $null -ne $J.models){
+  foreach($m in @($J.models)){
+   if(![string]::IsNullOrWhiteSpace([string]$m)){
+    $p=([string]$m).Trim()
+    if($seen.Add($p)){$out.Add($p)}
+   }
+  }
+ }
+ return $out.ToArray()
+}
 # "W-201~2" is a second piece of the same line found elsewhere in the tree
 function Get-LineName($bin){$bin.BaseName -replace '~\d+$',''}
 # Prefer geo\<id>\*.bin; fall back to legacy flat geo\*.bin only when no subfolders exist. Never mix both.

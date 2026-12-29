@@ -472,14 +472,169 @@ function testNegativeGuards(tmpBase) {
     'import_csv.ps1 should reject equip > +/-32.7 m instead of silently clipping'
   );
 
-  // 4. Navisworks missing path clear message
+  // 4. Navisworks missing path, empty/whitespace model, stubbed STA picker, pick_model guards & detect_nwd_env
   const nwDir = path.join(tmpBase, 'nw-miss');
   fs.mkdirSync(nwDir, { recursive: true });
   fs.writeFileSync(path.join(nwDir, 'job.json'), JSON.stringify({ work: 'work', origin: [0, 0, 0], navisworks_dir: path.join(nwDir, 'nonexistent') }), 'utf8');
   expectPsFail(
-    ['-File', NW_RUN, '-Job', path.join(nwDir, 'job.json'), '-Mode', 'find', '-Tokens', 'P-1'],
+    ['-File', NW_RUN, '-Job', path.join(nwDir, 'job.json'), '-Mode', 'find', '-Tokens', 'P-1', '-NoDialog'],
     /NAVISWORKS_DIR/i,
     'nw_run.ps1 should give actionable message when Navisworks Manage is missing'
+  );
+  const fakeNw = path.join(tmpBase, 'fake-nw');
+  fs.mkdirSync(fakeNw, { recursive: true });
+  fs.writeFileSync(path.join(fakeNw, 'Autodesk.Navisworks.Automation.dll'), '');
+  const fakeNwd = path.join(nwDir, '示例 模型.nwd');
+  const fakeNwd2 = path.join(nwDir, 'Unit 02 工艺.nwd');
+  fs.writeFileSync(fakeNwd, 'dummy1');
+  fs.writeFileSync(fakeNwd2, 'dummy2');
+
+  // Empty & whitespace model: detect_nwd_env.ps1 strictly read-only & nw_run.ps1 fails fast by default (chat-first, no popup)
+  const jobWs = path.join(nwDir, 'job_ws.json');
+  fs.writeFileSync(jobWs, JSON.stringify({ work: 'work_ro', origin: [0, 0, 0], model: '   ', models: ['  '], navisworks_dir: fakeNw }), 'utf8');
+  const envWsRaw = execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'detect_nwd_env.ps1'), '-Job', jobWs],
+    { encoding: 'utf8' }
+  );
+  const envWs = JSON.parse(envWsRaw);
+  assert(!fs.existsSync(path.join(nwDir, 'work_ro')), 'detect_nwd_env.ps1 must be strictly read-only (created work_ro!)');
+  assert(envWs.model_configured === false && envWs.model_count === 0 && envWs.model_exists === false, `detect_nwd_env.ps1 whitespace model mismatch: ${envWsRaw}`);
+  assert(envWs.nwd_mcp_install_url === 'https://github.com/bimwright/nwd-mcp', `detect_nwd_env.ps1 wrong install URL: ${envWs.nwd_mcp_install_url}`);
+  assert(Array.isArray(envWs.running_navisworks) && Array.isArray(envWs.nwd_mcp_evidence) && Array.isArray(envWs.model_paths), 'detect_nwd_env.ps1 arrays check failed');
+  // Default nw_run.ps1 (no -UseDialog) must fail fast asking in chat instead of opening a GUI dialog
+  expectPsFail(
+    ['-File', NW_RUN, '-Job', jobWs, '-Mode', 'find', '-Tokens', 'P-1'],
+    /model path is not specified.*chat/i,
+    'nw_run.ps1 default (without -UseDialog) should fail fast for chat selection'
+  );
+  // Multi-model job.json resolution, deduplication, and missing_models reporting
+  const jobMulti = path.join(nwDir, 'job_multi.json');
+  fs.writeFileSync(jobMulti, JSON.stringify({ work: 'work_multi', origin: [0, 0, 0], model: fakeNwd, models: [fakeNwd, fakeNwd2], navisworks_dir: fakeNw }), 'utf8');
+  const envMulti = JSON.parse(execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'detect_nwd_env.ps1'), '-Job', jobMulti],
+    { encoding: 'utf8' }
+  ));
+  assert(envMulti.model_configured === true && envMulti.model_count === 2 && envMulti.all_models_exist === true && envMulti.missing_models.length === 0, `detect_nwd_env.ps1 multi-model mismatch: ${JSON.stringify(envMulti)}`);
+  expectPsFail(
+    ['-File', NW_RUN, '-Job', jobMulti, '-Mode', 'find', '-Tokens', 'P-1'],
+    /compile failed/i,
+    'nw_run.ps1 with valid multi-model job.json should validate all models and reach compile'
+  );
+  const jobMultiMiss = path.join(nwDir, 'job_multi_miss.json');
+  fs.writeFileSync(jobMultiMiss, JSON.stringify({ work: 'work_multi', origin: [0, 0, 0], models: [fakeNwd, path.join(nwDir, 'nope.nwd')], navisworks_dir: fakeNw }), 'utf8');
+  const envMultiMiss = JSON.parse(execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'detect_nwd_env.ps1'), '-Job', jobMultiMiss],
+    { encoding: 'utf8' }
+  ));
+  assert(envMultiMiss.all_models_exist === false && envMultiMiss.missing_models.length === 1, `detect_nwd_env.ps1 missing_models check failed: ${JSON.stringify(envMultiMiss)}`);
+  expectPsFail(
+    ['-File', NW_RUN, '-Job', jobMultiMiss, '-Mode', 'find', '-Tokens', 'P-1'],
+    /model file not found/i,
+    'nw_run.ps1 should reject multi-model list when one file is missing'
+  );
+  expectPsFail(
+    ['-File', path.join(ROOT, 'scripts', 'detect_nwd_env.ps1'), '-Job', path.join(nwDir, 'does_not_exist.json')],
+    /job file not found/i,
+    'detect_nwd_env.ps1 should error on missing -Job file'
+  );
+  // detect_nwd_env.ps1 false-positive guard: isolated USERPROFILE with non-mcpServers path text "nwd-mcp-notes"
+  const isoHome = path.join(tmpBase, 'iso-home');
+  const isoApp = path.join(tmpBase, 'iso-app');
+  const isoLocal = path.join(tmpBase, 'iso-local');
+  fs.mkdirSync(isoHome, { recursive: true }); fs.mkdirSync(isoApp, { recursive: true }); fs.mkdirSync(isoLocal, { recursive: true });
+  fs.writeFileSync(path.join(isoHome, '.claude.json'), JSON.stringify({ projects: { 'D:/docs/nwd-mcp-notes': {} }, mcpServers: {} }), 'utf8');
+  const envIso1 = JSON.parse(execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'detect_nwd_env.ps1')],
+    { encoding: 'utf8', env: Object.assign({}, process.env, { USERPROFILE: isoHome, APPDATA: isoApp, LOCALAPPDATA: isoLocal }) }
+  ));
+  assert(envIso1.client_configured === false && envIso1.nwd_mcp_installed === false, `detect_nwd_env.ps1 false positive on project path: ${JSON.stringify(envIso1)}`);
+  fs.writeFileSync(path.join(isoHome, '.claude.json'), JSON.stringify({ mcpServers: { 'nwd-mcp': { command: 'nwd-mcp.exe' } } }), 'utf8');
+  const envIso2 = JSON.parse(execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'detect_nwd_env.ps1')],
+    { encoding: 'utf8', env: Object.assign({}, process.env, { USERPROFILE: isoHome, APPDATA: isoApp, LOCALAPPDATA: isoLocal }) }
+  ));
+  assert(envIso2.client_configured === true && envIso2.nwd_mcp_partial === true && envIso2.nwd_mcp_installed === false, `detect_nwd_env.ps1 partial detection failed: ${JSON.stringify(envIso2)}`);
+  // Case-insensitive duplicate keys + project-level mcpServers fallback check
+  fs.writeFileSync(path.join(isoHome, '.claude.json'), '{"projects":{"D:/Work":{},"d:/work":{"mcpServers":{"nwd-mcp":{"command":"nwd-mcp.exe"}}}}}', 'utf8');
+  const envIso3 = JSON.parse(execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'detect_nwd_env.ps1')],
+    { encoding: 'utf8', env: Object.assign({}, process.env, { USERPROFILE: isoHome, APPDATA: isoApp, LOCALAPPDATA: isoLocal }) }
+  ));
+  assert(envIso3.client_configured === true && envIso3.config_warnings.length > 0, `detect_nwd_env.ps1 duplicate-key/project-level fallback failed: ${JSON.stringify(envIso3)}`);
+
+  // Directory passed as model path must be rejected by nw_run.ps1
+  const jobDirModel = path.join(nwDir, 'job_dirmodel.json');
+  fs.writeFileSync(jobDirModel, JSON.stringify({ work: 'work', origin: [0, 0, 0], model: nwDir, navisworks_dir: fakeNw }), 'utf8');
+  expectPsFail(
+    ['-File', NW_RUN, '-Job', jobDirModel, '-Mode', 'find', '-Tokens', 'P-1'],
+    /model file not found \(or path is a directory\)/i,
+    'nw_run.ps1 should reject directory passed as model'
+  );
+
+  // pick_model.ps1 argument validation guards
+  expectPsFail(['-File', path.join(ROOT, 'scripts', 'pick_model.ps1'), '-NoDialog'], /Interactive file picker disabled/i, 'pick_model.ps1 -NoDialog should fail fast');
+  expectPsFail(['-File', path.join(ROOT, 'scripts', 'pick_model.ps1'), '-SaveToJob'], /-SaveToJob requires -Job/i, 'pick_model.ps1 -SaveToJob without -Job should fail');
+  expectPsFail(['-File', path.join(ROOT, 'scripts', 'pick_model.ps1'), '-Job', path.join(nwDir, 'missing.json'), '-SaveToJob'], /job file not found/i, 'pick_model.ps1 missing -Job should fail before GUI');
+
+  // Test REAL pick_model.ps1 (replacing ONLY $res=$dlg.ShowDialog($owner)) -> nw_run.ps1 -UseDialog STA integration (single & multi-file)
+  const stubDir = path.join(tmpBase, 'nw-stub-scripts');
+  fs.mkdirSync(stubDir, { recursive: true });
+  for (const sf of ['common.ps1', 'nw_run.ps1', 'NwSim.cs']) {
+    fs.copyFileSync(path.join(ROOT, 'scripts', sf), path.join(stubDir, sf));
+  }
+  const realPickSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'pick_model.ps1'), 'utf8');
+  const showDlgLine = '$res=$dlg.ShowDialog($owner)';
+  assert(realPickSrc.includes(showDlgLine), 'pick_model.ps1 missing expected ShowDialog line for real-script test');
+  // Single file pick
+  const okPickSrc = '\uFEFF' + realPickSrc.replace(
+    showDlgLine,
+    `$dlg.FileName='${fakeNwd.replace(/'/g, "''")}'; $res=[System.Windows.Forms.DialogResult]::OK`
+  );
+  fs.writeFileSync(path.join(stubDir, 'pick_model.ps1'), okPickSrc, 'utf8');
+  for (const [tag, jobData] of [
+    ['empty', { work: 'work', origin: [0, 0, 0], model: '', navisworks_dir: fakeNw }],
+    ['omitted', { work: 'work', origin: [0, 0, 0], navisworks_dir: fakeNw }]
+  ]) {
+    const jp = path.join(nwDir, `job_sta_${tag}.json`);
+    fs.writeFileSync(jp, JSON.stringify(jobData), 'utf8');
+    expectPsFail(
+      ['-STA', '-File', path.join(stubDir, 'nw_run.ps1'), '-Job', jp, '-Mode', 'find', '-Tokens', 'P-1', '-UseDialog'],
+      /compile failed/i,
+      `real pick_model.ps1 + nw_run.ps1 -UseDialog STA (${tag} model) should pass model check and reach compile`
+    );
+    const saved = JSON.parse(fs.readFileSync(jp, 'utf8'));
+    assert(saved.model === fakeNwd, `real pick_model.ps1 + nw_run.ps1 -UseDialog STA (${tag} model) should persist picked model to job.json (got: ${saved.model})`);
+  }
+  // Multi-file pick via -MultiSelect -> saves models[]
+  const multiPickSrc = '\uFEFF' + realPickSrc.replace(
+    'if($MultiSelect -and $dlg.FileNames -and $dlg.FileNames.Length -gt 0){$picked=@($dlg.FileNames)}',
+    `if($MultiSelect){$picked=@('${fakeNwd.replace(/'/g, "''")}','${fakeNwd2.replace(/'/g, "''")}')}`
+  ).replace(showDlgLine, '$res=[System.Windows.Forms.DialogResult]::OK');
+  fs.writeFileSync(path.join(stubDir, 'pick_model.ps1'), multiPickSrc, 'utf8');
+  const jpMultiPick = path.join(nwDir, 'job_sta_multipick.json');
+  fs.writeFileSync(jpMultiPick, JSON.stringify({ work: 'work', origin: [0, 0, 0], navisworks_dir: fakeNw }), 'utf8');
+  expectPsFail(
+    ['-STA', '-File', path.join(stubDir, 'nw_run.ps1'), '-Job', jpMultiPick, '-Mode', 'find', '-Tokens', 'P-1', '-UseDialog'],
+    /compile failed/i,
+    'real pick_model.ps1 -MultiSelect + nw_run.ps1 -UseDialog should accept multiple models and reach compile'
+  );
+  const savedMulti = JSON.parse(fs.readFileSync(jpMultiPick, 'utf8'));
+  assert(Array.isArray(savedMulti.models) && savedMulti.models.length === 2 && savedMulti.models[0] === fakeNwd && savedMulti.models[1] === fakeNwd2, `multi-select should persist models[] to job.json (got: ${JSON.stringify(savedMulti)})`);
+  // Cancel pick
+  const cancelPickSrc = realPickSrc.replace(showDlgLine, '$res=[System.Windows.Forms.DialogResult]::Cancel');
+  fs.writeFileSync(path.join(stubDir, 'pick_model.ps1'), cancelPickSrc, 'utf8');
+  const jpCan = path.join(nwDir, 'job_sta_cancel.json');
+  fs.writeFileSync(jpCan, JSON.stringify({ work: 'work', origin: [0, 0, 0], model: '', navisworks_dir: fakeNw }), 'utf8');
+  expectPsFail(
+    ['-STA', '-File', path.join(stubDir, 'nw_run.ps1'), '-Job', jpCan, '-Mode', 'find', '-Tokens', 'P-1', '-UseDialog'],
+    /dialog cancelled/i,
+    'real pick_model.ps1 Cancel + nw_run.ps1 -UseDialog STA should fail with dialog cancelled'
   );
 
   // 5. build3d.ps1 Int16 +/-32.767 m overflow rejects by default, succeeds with -AllowClip
