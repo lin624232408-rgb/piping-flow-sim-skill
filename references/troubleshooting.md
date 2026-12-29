@@ -2,6 +2,8 @@
 
 **Navisworks says `STOP no separate instance`.** The script will not touch a window the user has open. Ask the user to close it, or try again later.
 
+**Model selection & headless runs.** By default, model reading mode and model file paths (single `model` or multi-model `models[]`) are confirmed directly in chat so scripts never unexpectedly block on GUI dialogs. If you explicitly pass `-UseDialog` to `nw_run.ps1` or call `pick_model.ps1` (supports `-MultiSelect`), cancelling returns exit code `2` (and `-NoDialog` fails fast). Note that `nwd-mcp` cannot start Navisworks on its own—when no window is running, launch `Roamer.exe` first via `Start-Process` (with `"$firstModelPath"` quoted for spaces), bind with `nwd_switch_target`, and append extra models with `nwd_import_model` (see `references/navisworks.md`).
+
 **`STOP low memory`.** A 1 GB model needs about 4.5 GB free. Do not close the user's programs.
 
 **A dump has zero items, `NONE`, `LIMIT` or `ERR`.** Check `work\geo.log`, `work\run.log`, and the exit code (`NwSim` returns `1` for exception/non-metre units, `2` for `NONE`, `3` for `LIMIT` or item errors). If it reports `ERR unsupported model units`, change/convert the model units to Meters in Navisworks and re-save before dumping. Names are matched by prefix and are case sensitive. Run `tree` one level higher. Items hidden in the saved model are skipped.

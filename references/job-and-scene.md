@@ -16,7 +16,7 @@ Paths in `job.json` may be absolute or relative to `job.json` (drive-relative pa
 | `routes[]` | `name`, `lines` (space-separated line IDs), optional `from`/`to` (for `.nwd` pathfinding), or `join` to chain routes; `temp: true` omits helper route from output |
 | `page2d` | `template` (HTML containing `__CALC__`), `out` |
 | `page3d` | `out`, `title`, `sub`, optional `cases_h`, `modes_h`, `fat`, `follow` |
-| `model`, `iso_dir`, `navisworks_dir`, `line_regex`, `dump[]`, `equip[]`, `iso_*`, `bom_glued`, `link_gap`, `tag_regex` | Navisworks `.nwd` & ISO PDF options (see `references/navisworks.md`) |
+| `model`, `models`, `iso_dir`, `navisworks_dir`, `line_regex`, `dump[]`, `equip[]`, `iso_*`, `bom_glued`, `link_gap`, `tag_regex` | Navisworks `.nwd`/`.nwf`/`.nwc` (single `model` or multi-model array `models[]`) & ISO PDF options (see `references/navisworks.md`) |
 
 ## CSV Contract (`scripts/import_csv.ps1` — No Navisworks Required)
 
