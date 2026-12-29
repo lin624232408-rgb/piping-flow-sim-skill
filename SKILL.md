@@ -71,8 +71,14 @@ Copy `assets/starter/` into the project workspace task folder. Read `references/
    & "$skill\scripts\pack.ps1" -Job job.json
    ```
 
-#### Branch B — With Navisworks `.nwd` model (`L3 模型布置`)
-Follow `references/navisworks.md` (`nw_run.ps1` -> `iso_check.ps1` -> `build3d.ps1` -> `pack.ps1`). Set `geometry_mode` to `"model"`.
+#### Branch B — With Navisworks `.nwd` model(s) (`L3 模型布置`)
+Follow `references/navisworks.md` step by step. **All confirmations and selections happen directly in chat** (do not pop up OS dialogs unless the user explicitly asks to browse via a file picker):
+1. **Detect environment & `nwd-mcp`**: check whether `nwd_*` MCP tools are loaded in this session and run `& "$skill\scripts\detect_nwd_env.ps1" -Job job.json`. If `nwd-mcp` is not installed, ask the user in chat whether they want to install it first (`https://github.com/bimwright/nwd-mcp`) or proceed directly with the built-in script.
+2. **Choose model-reading mode in chat (present pros & cons and let the user decide)**:
+   - **Option A — `scripts\nw_run.ps1`** (built-in headless Automation script: zero extra MCP setup, silent isolated background process, supports single `model` or multiple `models[]` via `OpenFile` + `AppendFile`, native `.bin` triangle dump; slower cold-start reload per run).
+   - **Option B — `nwd-mcp`** (live MCP gateway: instant queries on an already-open Navisworks session; requires `nwd-mcp` and a live Navisworks window). If a Navisworks window is already open, list its PID/document in chat and ask whether to **reuse the current model** (`nwd_switch_target` + `nwd_get_document_info`, writing the disk path(s) to `job.json` before any `.bin` dump) or **open a new one** (prefer launching a separate `Roamer.exe` window via `Start-Process`; only replace the current document with `nwd_open_file` after explicit user confirmation; append extra models with `nwd_import_model`); if no window is running, explicitly notify the user in chat that a **new Navisworks window will be launched** via `Start-Process Roamer.exe`.
+3. **Select model file(s) in chat (supports single path, folder, or multiple files)**: if `model` / `models` are not yet specified (and not reusing an already-open window), ask the user in chat to provide one or more `.nwd`/`.nwf`/`.nwc` paths—or a directory path to list candidate model files from so the user can pick one or multiple in chat (write to `job.json` `model` or `models[]`). Only run `& "$skill\scripts\pick_model.ps1" -MultiSelect -Job job.json -SaveToJob` if the user explicitly asks for a Windows file picker.
+4. Set `"geometry_mode": "model"` in `job.json`, then run extraction (`nw_run.ps1` / `nwd-mcp`) -> `iso_check.ps1` -> `build3d.ps1` -> `pack.ps1`.
 
 ### 4. Verify before delivery
 

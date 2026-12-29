@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.1.0 (2026-12-29) — 聊天引导 `nwd-mcp` 与多模型支持
+
+- **全流程聊天交互引导**（`SKILL.md`、`references/navisworks.md`、`README.md`）：
+  - 通过严格只读脚本 `scripts/detect_nwd_env.ps1` 检测 Navisworks Manage、运行中窗口与 `nwd-mcp` 安装状态（区分 `plugin_found` / `server_found` / `client_configured` / `nwd_mcp_partial`，支持官方 `nwd-mcp.exe` 路径与项目级 `mcpServers`）；
+  - 未安装 `nwd-mcp` 时在聊天中询问是否安装并提供链接 `https://github.com/bimwright/nwd-mcp`；
+  - 在聊天中展示 **`nw_run.ps1`（内置静默脚本）** 与 **`nwd-mcp`（实时 MCP 网关）** 优缺点供用户选择；选 `nwd-mcp` 时按有无运行中窗口分流（有窗口询问复用或另开/替换；无窗口先提示再 `Start-Process` 启动）。
+- **单/多模型全链路支持**（`common.ps1`、`nw_run.ps1`、`detect_nwd_env.ps1`、`pick_model.ps1`）：
+  - `job.json` 兼容单模型 `"model"` 并新增多模型数组 `"models": [...]`（聊天中可直接提供单路径、多路径或目录让用户选）；
+  - `nw_run.ps1` 自动以 `OpenFile` + `AppendFile` 合并加载多模型并在 `work\geo\meta.json` 校验全部模型变更；`nwd-mcp` 路径通过 `nwd_import_model` 追加多模型；
+  - `nw_run.ps1` 默认不自动弹 OS 窗口（缺路径直接提示在聊天中提供），保留可选 `-UseDialog` 及支持 `-MultiSelect` 的 `scripts/pick_model.ps1`。
+- **门禁同步覆盖**（`scripts/verify.js`）：新增多模型合并/去重、真实 `pick_model.ps1` 单/多选写回与取消、`detect_nwd_env.ps1` 只读与防误报用例。
+
 ## v1.0.0 (2026-12-29) — 通用化重构与止错护栏
 
 ### 核心安全与防假成功（P0）

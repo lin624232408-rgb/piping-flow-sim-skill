@@ -1,4 +1,4 @@
-# piping-flow-sim-skill `v1.0.0`
+# piping-flow-sim-skill `v1.1.0`
 
 轻量级工艺/配管工况检查与二维/三维流程示意 Claude Skill（变更日志见 [CHANGELOG.md](CHANGELOG.md)）。支持基于手头任意资料（PFD / P&ID / Datasheet / 管线表 / ISO / CSV 坐标 / Navisworks `.nwd` 模型）生成**单文件离线可打开的交互式工况核对页**，核心原则是**「绝不说错」高于「画得好看」**：任何关键输入缺失、未确认或跨文件冲突时，自动判为「资料不足（`na`）」并列出缺项，绝不隐式按 `0` 算或误判通过。
 
@@ -12,7 +12,9 @@
 - **无 Navisworks 也可完整运行**：
   - 二维工况模拟（`-Only2D`）无需任何 CAD/BIM 软件；
   - 坐标/ISO 示意三维（`import_csv.ps1` + `pack.ps1 -Only3D`）无需 Navisworks。
-- **对接真实 `.nwd` 工厂模型**：另需本机安装 **Autodesk Navisworks Manage**（可通过环境变量 `NAVISWORKS_DIR` 或 `job.json` 中 `navisworks_dir` 指定安装目录）。
+- **对接真实 `.nwd` 工厂模型**：另需本机安装 **Autodesk Navisworks Manage**（可通过环境变量 `NAVISWORKS_DIR` 或 `job.json` 中 `navisworks_dir` 指定安装目录）。支持**单模型（`model`）与多模型（`models[]`）**，所有选择均在聊天中引导确认（运行 `scripts\detect_nwd_env.ps1` 自动检测本机环境）：
+  - **内置 `scripts\nw_run.ps1`**：零额外依赖、后台静默起独立进程（多模型自动 `OpenFile` + `AppendFile` 合并加载）并批量导出 `.bin` 几何；
+  - **可选 `nwd-mcp`**（[bimwright/nwd-mcp](https://github.com/bimwright/nwd-mcp)）：复用已打开的 Navisworks 窗口秒级查树/查属性（未安装时会在聊天中询问是否前往安装；多模型支持 `nwd_import_model` 追加；如需本地图形选文件也可选用 `scripts\pick_model.ps1 -MultiSelect`）。
 
 ---
 
@@ -84,7 +86,7 @@ node scripts\verify.js
 - `assets/example/`：原化学加药案例（11 工况回归基准）
 - `assets/example-pump/`：离心泵输送通用案例（基础水力公式 + CSV 三维端到端样本）
 - `assets/engine3d.html`：通用单文件 WebGL2 三维引擎模板
-- `scripts/`：打包（`pack.ps1`）、CSV 导入（`import_csv.ps1`）、自检（`verify.js`）及可选 Navisworks / ISO 工具链
+- `scripts/`：打包（`pack.ps1`）、CSV 导入（`import_csv.ps1`）、自检（`verify.js`）、环境检测与可选多文件选择器（`detect_nwd_env.ps1`、`pick_model.ps1`）及可选 Navisworks / ISO 工具链
 - `references/`：通用检查项、加药专项、Navisworks 适配、场景契约与排错手册
 
 ---
