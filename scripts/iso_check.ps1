@@ -17,13 +17,35 @@ $rxZ=if($J.iso_rx_z){$J.iso_rx_z}else{'^EL ?[+\-] ?\d{6}$'}
 $rxFileT=if($J.iso_file_regex){$J.iso_file_regex}else{'(?<![A-Z]){LINE}-'}
 $rxCode=if($J.iso_code_regex){$J.iso_code_regex}else{'^[A-Z]+-\d+'}
 $rxRev=if($J.iso_rev_regex){$J.iso_rev_regex}else{'^[A-Z]+-\d+-\d+_(\w+?)_'}
-$rxSizeT=if($J.iso_size_regex){$J.iso_size_regex}else{'([\d.]+) ?IN[CH]*-{LINE}-(\w+)'}
+$rxSizeT=if($J.iso_size_regex){$J.iso_size_regex}else{'(?i)(DN\s*\d+|[\d.]+(?:\s*IN(?:CH)?|"))-{LINE}-(\w+)'}
+$totGeo=0;$recGeo=0;$unrecGeo=New-Object Collections.Generic.List[string]
 foreach($grp in $lineBins|group {Get-LineName $_}){
  $ln=$grp.Name;$esc=[regex]::Escape($ln);$rxFile=$rxFileT.Replace('{LINE}',$esc);$rxSize=$rxSizeT.Replace('{LINE}',$esc)
  $ff=@($fs|?{$_.Name -match $rxFile -and (!$J.iso_exclude -or $_.Name -notmatch $J.iso_exclude)}|sort Name)
- $geo=@($grp.Group|%{[GR]::Read($_.FullName)}|?{$_.path -match '^[\d./\- ]+"-'});$mdl=0.0
+ $allG=@($grp.Group|%{[GR]::Read($_.FullName)})
+ $totGeo+=$allG.Count
+ $geo=@($allG|?{Test-PipeSizePrefix $_.path})
+ $recGeo+=$geo.Count
+ foreach($ug in $allG){if(!(Test-PipeSizePrefix $ug.path) -and $ug.path -notmatch '(?i)\b(Support|Hanger|Shoe|Guide|Clamp|U-?Bolt|Spring|Trunnion|Anchor|SUP)\b'){if($unrecGeo.Count -lt 15 -and !$unrecGeo.Contains($ug.path)){$unrecGeo.Add($ug.path)}}}
+ $mdl=0.0
  foreach($g in $geo|?{$_.path -match '\|Pipe\b'}){$mdl+=(@(0..2|%{$g.mx[$_]-$g.mn[$_]})|measure -Max).Maximum}
- if(!$ff){$miss+=$ln;$tab.Add("$ln`t`t`t`t`t0`t0`t$([math]::Round($mdl,1))`t0");continue}
+ if(!$ff){
+  $binSz=''
+  $srcGeo=@($geo|?{$_.path -match '\|Pipe\b'}); if(!$srcGeo.Count){$srcGeo=$geo}
+  $szCounts=@{}
+  foreach($g in $srcGeo){
+   $ms=[regex]::Match($g.path,'(?i)^(DN\s*\d+|\d+(?:\.\d+)?\s*MM|[\d./\- ]+"|[\d./\- ]+\s*IN(?:CH)?)-')
+   if($ms.Success){
+    $rawSz=$ms.Groups[1].Value.Trim()
+    if($rawSz -match '(?i)^DN\s*(\d+)$'){$rawSz='DN'+$Matches[1]}
+    elseif($rawSz -match '(?i)^(\d+(?:\.\d+)?)\s*MM$'){$rawSz=$Matches[1]+'mm'}
+    if(!$szCounts.ContainsKey($rawSz)){$szCounts[$rawSz]=0}
+    $szCounts[$rawSz]++
+   }
+  }
+  if($szCounts.Count){$binSz=($szCounts.GetEnumerator()|sort Value -Desc|select -First 1).Key}
+  $miss+=$ln;$tab.Add("$ln`t`t`t$binSz`t`t0`t0`t$([math]::Round($mdl,1))`t0");continue
+ }
  $np=0;$ok=0;$isoL=0.0
  foreach($f in $ff){
   $x=$null
@@ -45,7 +67,9 @@ foreach($grp in $lineBins|group {Get-LineName $_}){
  $tab.Add("$ln`t$([regex]::Match($ff[0].Name,$rxCode).Value)`t$rev`t$($nm.Groups[1].Value)`t$($nm.Groups[2].Value)`t$np`t$ok`t$([math]::Round($mdl,1))`t$([math]::Round($isoL,1))")}
 [IO.File]::WriteAllLines("$W\isopts.txt",$pts);[IO.File]::WriteAllLines("$W\linetab.txt",$tab)
 $bad=@($pts|?{[int]($_ -split "`t")[6] -gt $tol*1000})
-"lines $($tab.Count)  points $($pts.Count)  off $($bad.Count)  no ISO: $($miss -join ' ')"
+$geoRate=if($totGeo -gt 0){[math]::Round(100.0*$recGeo/$totGeo,1)}else{100.0}
+"lines $($tab.Count)  points $($pts.Count)  off $($bad.Count)  size_prefix_recognized $recGeo/$totGeo ($geoRate%)  no ISO: $($miss -join ' ')"
+if($unrecGeo.Count){"WARN unrecognized size prefixes (sample):";$unrecGeo|%{"  - $_"}}
 'no callout read: '+(@($tab|?{$q=$_ -split "`t";$q[1] -and $q[5] -eq '0'}|%{($_ -split "`t")[0]}) -join ' ')
 'length differs > 0.3 m (line model ISO): '+(@($tab|?{$q=$_ -split "`t";$q[1] -and [math]::Abs([double]$q[7]-[double]$q[8]) -gt .3}|%{$q=$_ -split "`t";"$($q[0]) $($q[7]) $($q[8])"}) -join '; ')
 if($pdfErr.Count){"PDF read errors ($($pdfErr.Count)):";$pdfErr}

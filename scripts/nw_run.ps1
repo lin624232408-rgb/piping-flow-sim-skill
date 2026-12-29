@@ -9,8 +9,13 @@ $Tokens=@($Tokens|%{$_ -split ','}|%{$_.Trim()}|?{$_})
 $Path=@($Path|%{$_ -split ','}|%{$_.Trim()}|?{$_})
 $Only=@($Only|%{$_ -split ','}|%{$_.Trim()}|?{$_})
 $log="$W\run.log"; function Write-Log($t){[IO.File]::AppendAllText($log,"$(Get-Date -f HH:mm:ss) $t`r`n");$t}
-$nd=(Get-ChildItem 'C:\Program Files\Autodesk' -Directory -Filter 'Navisworks Manage *' -ErrorAction SilentlyContinue|sort Name -Desc|select -First 1).FullName
-if(!$nd){throw 'Navisworks Manage is not installed'}
+$nd=$null
+if($J.navisworks_dir){$nd=$J.navisworks_dir}
+elseif($env:NAVISWORKS_DIR){$nd=$env:NAVISWORKS_DIR}
+else{$cand=Get-ChildItem 'C:\Program Files\Autodesk' -Directory -Filter 'Navisworks Manage *' -ErrorAction SilentlyContinue|sort Name -Desc|select -First 1;if($cand){$nd=$cand.FullName}}
+if(!$nd -or !(Test-Path -LiteralPath "$nd\Autodesk.Navisworks.Automation.dll")){
+ throw "Navisworks Manage not found (checked job.json 'navisworks_dir', env NAVISWORKS_DIR, and 'C:\Program Files\Autodesk\Navisworks Manage *'). Set `$env:NAVISWORKS_DIR or job.json navisworks_dir if installed elsewhere; note that 2D simulation (-Only2D) and CSV 3D (import_csv.ps1) do not require Navisworks."
+}
 if(!(Test-Path -LiteralPath $J.model)){throw "model not found: $($J.model)"}
 $mf=Get-Item -LiteralPath $J.model
 $curMeta=[ordered]@{origin=@($J.origin|%{[double]$_});model=$mf.FullName;mtime=$mf.LastWriteTimeUtc.ToString('o');size=$mf.Length}

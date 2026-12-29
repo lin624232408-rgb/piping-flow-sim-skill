@@ -4,17 +4,84 @@ public class V{public double x,y,z;public V(double a,double b,double c){x=a;y=b;
  public static V operator+(V a,V b){return new V(a.x+b.x,a.y+b.y,a.z+b.z);} public static V operator-(V a,V b){return new V(a.x-b.x,a.y-b.y,a.z-b.z);} public static V operator*(V a,double k){return new V(a.x*k,a.y*k,a.z*k);}
  public double Dot(V b){return x*b.x+y*b.y+z*b.z;} public double Len(){return Math.Sqrt(Dot(this));} public V C(){return new V(x,y,z);}
  public override string ToString(){return string.Format(CultureInfo.InvariantCulture,"{0:0.000},{1:0.000},{2:0.000}",x,y,z);}}
-public class Comp{public int id;public string line,name,kind;public double nps,od;public float[] t;public double[] mn=new double[3],mx=new double[3];public bool pipe;public V a,b;public double r;public List<V> ports=new List<V>();public List<int> pax=new List<int>();public List<Edge> con=new List<Edge>();}
+public class Comp{public int id;public string line,name,kind,sizeRaw;public double nps,od;public float[] t;public double[] mn=new double[3],mx=new double[3];public bool pipe;public V a,b;public double r;public List<V> ports=new List<V>();public List<int> pax=new List<int>();public List<Edge> con=new List<Edge>();}
 public class Edge{public Comp a,b;public V p;public int id;}
 public class Rt{public List<V> p=new List<V>();public List<string> lines=new List<string>();public double len;public string err;public List<double> od=new List<double>();}
 public static class NET{
  public static List<Comp> C=new List<Comp>();public static List<Comp> S=new List<Comp>();public static List<Edge> E=new List<Edge>();
- static double Od(double n){if(n>=14)return n*25.4/1000;double[,] q={{.25,13.7},{.375,17.1},{.5,21.3},{.75,26.7},{1,33.4},{1.25,42.2},{1.5,48.3},{2,60.3},{2.5,73},{3,88.9},{3.5,101.6},{4,114.3},{5,141.3},{6,168.3},{8,219.1},{10,273},{12,323.8}};double b=n*25.4,bd=.01;for(int i=0;i<q.GetLength(0);i++)if(Math.Abs(q[i,0]-n)<bd){bd=Math.Abs(q[i,0]-n);b=q[i,1];}return b/1000;}
- static double Size(string s){var m=Regex.Match(s,@"^([\d./\- ]+)""-");if(!m.Success)return 0;var v=m.Groups[1].Value.Trim();if(v.Contains("/")){var w=Regex.Match(v,@"^(?:(\d+)[ \-])?(\d+)/(\d+)$");double z=w.Groups[1].Success?double.Parse(w.Groups[1].Value):0;return z+double.Parse(w.Groups[2].Value)/double.Parse(w.Groups[3].Value);}double r;double.TryParse(v,NumberStyles.Any,CultureInfo.InvariantCulture,out r);return r;}
- public static void Load(string f,string ln){using(var r=new BinaryReader(new FileStream(f,FileMode.Open,FileAccess.Read,FileShare.ReadWrite),Encoding.UTF8)){while(r.BaseStream.Position<r.BaseStream.Length){var c=new Comp();c.name=r.ReadString();int n=r.ReadInt32();var b=r.ReadBytes(n*4);c.t=new float[n];Buffer.BlockCopy(b,0,c.t,0,n*4);if(n==0||c.name.Contains("Operation Volume"))continue;c.line=ln;
+ public static int TotalItems=0,RecognizedItems=0,SupportItems=0,UnrecognizedItems=0;
+ public static List<string> UnrecognizedSamples=new List<string>();
+ // Complete ASME B36.10M / ISO 6708 NPS <-> DN <-> OD (mm) table
+ static readonly double[,] NPS_TBL={
+  {0.125,10.3},{0.25,13.7},{0.375,17.1},{0.5,21.3},{0.75,26.7},{1,33.4},{1.25,42.2},{1.5,48.3},
+  {2,60.3},{2.5,73.0},{3,88.9},{3.5,101.6},{4,114.3},{5,141.3},{6,168.3},{8,219.1},
+  {10,273.0},{12,323.8},{14,355.6},{16,406.4},{18,457.2},{20,508.0},{22,558.8},{24,609.6},
+  {26,660.4},{28,711.2},{30,762.0},{32,812.8},{34,863.6},{36,914.4},{38,965.2},{40,1016.0},
+  {42,1066.8},{44,1117.6},{46,1168.4},{48,1219.2}};
+ static readonly double[,] DN_TBL={
+  {6,10.3,0.125},{8,13.7,0.25},{10,17.1,0.375},{15,21.3,0.5},{20,26.7,0.75},{25,33.4,1},{32,42.2,1.25},{40,48.3,1.5},
+  {50,60.3,2},{65,73.0,2.5},{80,88.9,3},{90,101.6,3.5},{100,114.3,4},{125,141.3,5},{150,168.3,6},{200,219.1,8},
+  {250,273.0,10},{300,323.8,12},{350,355.6,14},{400,406.4,16},{450,457.2,18},{500,508.0,20},{550,558.8,22},{600,609.6,24},
+  {650,660.4,26},{700,711.2,28},{750,762.0,30},{800,812.8,32},{850,863.6,34},{900,914.4,36},{950,965.2,38},{1000,1016.0,40},
+  {1050,1066.8,42},{1100,1117.6,44},{1150,1168.4,46},{1200,1219.2,48}};
+ static double OdFromNps(double n){
+  for(int i=0;i<NPS_TBL.GetLength(0);i++)if(Math.Abs(NPS_TBL[i,0]-n)<0.01)return NPS_TBL[i,1]/1000.0;
+  if(n>=14)return n*25.4/1000.0;
+  return 0;
+ }
+ static bool OdFromDn(int dn,out double odM,out double npsEq){
+  for(int i=0;i<DN_TBL.GetLength(0);i++){if((int)DN_TBL[i,0]==dn){odM=DN_TBL[i,1]/1000.0;npsEq=DN_TBL[i,2];return true;}}
+  if(dn>1200){odM=dn*1.016/1000.0;npsEq=dn/25.0;return true;}
+  odM=0;npsEq=0;return false;
+ }
+ // Recognizes imperial (2"-, 1-1/2"-, 2IN-) and metric (DN50-, DN 150-, 50MM-). Never passes DN to OdFromNps!
+ public static bool ParseSize(string s,out double nps,out double odM,out string raw){
+  nps=0;odM=0;raw="";
+  if(string.IsNullOrEmpty(s))return false;
+  // 1. Metric DN prefix: DN50-, DN 150-
+  var mDn=Regex.Match(s,@"^DN\s*(\d+)-",RegexOptions.IgnoreCase);
+  if(mDn.Success){
+   int dn=int.Parse(mDn.Groups[1].Value,CultureInfo.InvariantCulture);
+   if(OdFromDn(dn,out odM,out nps)){raw="DN"+dn;return true;}
+   return false;
+  }
+  // 2. Metric MM prefix: 50MM-, 60.3MM-
+  var mMm=Regex.Match(s,@"^(\d+(?:\.\d+)?)\s*MM-",RegexOptions.IgnoreCase);
+  if(mMm.Success){
+   double v=double.Parse(mMm.Groups[1].Value,CultureInfo.InvariantCulture);
+   int iv=(int)Math.Round(v);
+   if(Math.Abs(v-iv)<1e-6&&OdFromDn(iv,out odM,out nps)){raw="DN"+iv;return true;}
+   if(v>=6.0){odM=v/1000.0;nps=v/25.4;raw=mMm.Groups[1].Value+"mm";return true;}
+   return false;
+  }
+  // 3. Imperial prefix: 2"-, 1-1/2"-, 2IN-, 2INCH-
+  var mIn=Regex.Match(s,@"^([\d./\- ]+)\s*(?:""|IN(?:CH)?)-",RegexOptions.IgnoreCase);
+  if(!mIn.Success)return false;
+  var vStr=mIn.Groups[1].Value.Trim();
+  double r=0;
+  if(vStr.Contains("/")){
+   var w=Regex.Match(vStr,@"^(?:(\d+)[ \-])?(\d+)/(\d+)$");
+   if(!w.Success)return false;
+   double z=w.Groups[1].Success?double.Parse(w.Groups[1].Value,CultureInfo.InvariantCulture):0;
+   r=z+double.Parse(w.Groups[2].Value,CultureInfo.InvariantCulture)/double.Parse(w.Groups[3].Value,CultureInfo.InvariantCulture);
+  }else if(!double.TryParse(vStr,NumberStyles.Any,CultureInfo.InvariantCulture,out r)){return false;}
+  odM=OdFromNps(r);
+  if(odM<=0)return false;
+  nps=r;raw=vStr+"\"";return true;
+ }
+ static bool IsSupport(string name,string kind){
+  return Regex.IsMatch(name+"|"+kind,@"(?i)\b(Support|Hanger|Shoe|Guide|Clamp|U-?Bolt|Spring|Trunnion|Anchor|PipeSupport|SUP)\b");
+ }
+ public static void Load(string f,string ln){using(var r=new BinaryReader(new FileStream(f,FileMode.Open,FileAccess.Read,FileShare.ReadWrite),Encoding.UTF8)){while(r.BaseStream.Position<r.BaseStream.Length){var c=new Comp();c.name=r.ReadString();int n=r.ReadInt32();var b=r.ReadBytes(n*4);c.t=new float[n];Buffer.BlockCopy(b,0,c.t,0,n*4);if(n==0||c.name.Contains("Operation Volume"))continue;c.line=ln;TotalItems++;
    for(int k=0;k<3;k++){c.mn[k]=1e9;c.mx[k]=-1e9;}for(int i=0;i<n;i++){int k=i%3;c.mn[k]=Math.Min(c.mn[k],c.t[i]);c.mx[k]=Math.Max(c.mx[k],c.t[i]);}
-   c.nps=Size(c.name);var p=c.name.Split('|');c.kind=p.Length>1?Regex.Replace(p[1],@"-\d+$",""):"";
-   if(c.nps==0){S.Add(c);continue;}c.od=Od(c.nps);c.id=C.Count;C.Add(c);c.pipe=c.kind=="Pipe"||c.kind=="Nipple";if(c.pipe)Pipe(c);if(!c.pipe||c.kind=="Nipple")Ports(c);}}}
+   var p=c.name.Split('|');c.kind=p.Length>1?Regex.Replace(p[1],@"-\d+$",""):"";
+   double nps,od;string raw;
+   if(!ParseSize(c.name,out nps,out od,out raw)){
+    if(IsSupport(c.name,c.kind)){SupportItems++;S.Add(c);}
+    else{UnrecognizedItems++;if(UnrecognizedSamples.Count<15&&!UnrecognizedSamples.Contains(c.name))UnrecognizedSamples.Add(c.name);}
+    continue;
+   }
+   RecognizedItems++;c.nps=nps;c.od=od;c.sizeRaw=raw;c.id=C.Count;C.Add(c);c.pipe=c.kind=="Pipe"||c.kind=="Nipple";if(c.pipe)Pipe(c);if(!c.pipe||c.kind=="Nipple")Ports(c);}}}
  static void Pipe(Comp c){double[] e={c.mx[0]-c.mn[0],c.mx[1]-c.mn[1],c.mx[2]-c.mn[2]};int ax=-1;double best=1e9;
    for(int k=0;k<3;k++){int u=(k+1)%3,v=(k+2)%3;double q=Math.Abs(e[u]-c.od)+Math.Abs(e[v]-c.od);if(q<c.od*.12){ // ring test
       int on=0,tot=c.t.Length/3;for(int i=0;i<tot;i++){double w=c.t[i*3+k];if(w-c.mn[k]<.0006||c.mx[k]-w<.0006)on++;}double sc=q+(1-(double)on/tot);if(sc<best){best=sc;ax=k;}}}
@@ -61,5 +128,5 @@ public static class NET{
    if(end<0){r.err="NO PATH; reached "+string.Join(",",done.SelectMany(i=>new[]{E[i].a.line,E[i].b.line}).Distinct().ToArray())+" ds="+ds.ToString("0.00",CultureInfo.InvariantCulture)+" dt="+dt.ToString("0.00",CultureInfo.InvariantCulture);double q=1e9;V qq=null;foreach(var i in done){double d=(E[i].p-vt).Len();if(d<q){q=d;qq=E[i].p;}}r.err+=" closest "+qq+" d="+q.ToString("0.00",CultureInfo.InvariantCulture)+" start "+ps+" "+cs.name;return r;}
    var ch=new List<int>();for(int i=end;i>=0;i=prev[i])ch.Add(i);ch.Reverse();V cur=ps;foreach(var i in ch){var seg=Inside(via[i],cur,E[i].p);Add(r,seg,via[i]);cur=E[i].p;}Add(r,Inside(ct,cur,pt),ct);r.len=PL(r.p);r.err="ds="+ds.ToString("0.00",CultureInfo.InvariantCulture)+" dt="+dt.ToString("0.00",CultureInfo.InvariantCulture);return r;}
  static void Add(Rt r,List<V> s,Comp c){if(r.lines.Count==0||r.lines[r.lines.Count-1]!=c.line)r.lines.Add(c.line);foreach(var p in s){if(r.p.Count>0&&(r.p[r.p.Count-1]-p).Len()<.004)continue;r.p.Add(p);r.od.Add(c.od);}}
- public static List<string> Free(double minNps){var o=new List<string>();foreach(var c in C){if(c.nps<minNps||c.kind=="Blind Flange"||c.kind=="Plug")continue;var es=c.pipe?new List<V>{c.a,c.b}:c.ports;foreach(var e in es){if(c.con.Any(z=>(z.p-e).Len()<.02||(c.pipe==false&&z.p!=null&&(z.p-e).Len()<.02)))continue;if(!c.pipe&&!(c.kind.Contains("lange")||c.kind.Contains("90")||c.kind.Contains("Size")||c.kind.Contains("45")))continue;o.Add(c.line+" "+c.nps+" "+c.kind+" "+e);}}return o;}
+ public static List<string> Free(double minNps){var o=new List<string>();foreach(var c in C){if(c.nps<minNps||c.kind=="Blind Flange"||c.kind=="Plug")continue;var es=c.pipe?new List<V>{c.a,c.b}:c.ports;foreach(var e in es){if(c.con.Any(z=>(z.p-e).Len()<.02||(c.pipe==false&&z.p!=null&&(z.p-e).Len()<.02)))continue;if(!c.pipe&&!(c.kind.Contains("lange")||c.kind.Contains("90")||c.kind.Contains("Size")||c.kind.Contains("45")))continue;o.Add(c.line+" "+c.sizeRaw+" "+c.kind+" "+e);}}return o;}
 }
