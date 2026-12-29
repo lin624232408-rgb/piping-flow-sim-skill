@@ -1,0 +1,36 @@
+# Working & build artifacts
+work/
+**/work/
+geo_tmp/
+out3d/
+*.dll
+*.pdb
+*.tmp
+*.log
+
+# Generated delivery HTML (keep template HTMLs inside assets/)
+*.html
+!assets/**/*.html
+
+# Sensitive project engineering files (models, drawings, spreadsheets)
+*.nwd
+*.nwc
+*.nwf
+*.bin
+*.pdf
+*.dwg
+*.dxf
+*.dgn
+*.pcf
+*.idf
+*.xlsx
+*.xls
+*.doc
+*.docx
+
+# OS & editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
