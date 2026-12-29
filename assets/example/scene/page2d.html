@@ -5,14 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>化学加药动态模拟（通用示例）</title>
 <style>
-:root{--bg:#e9eeef;--panel:#fbfcfc;--ink:#14252c;--mute:#4f636c;--line:#c5d0d4;--water:#2b7bb3;--drug:#8aa300;--ok:#1c7348;--edge:#a86100;--fail:#b92f1a;--okb:#dcefe4;--edgeb:#f8e8cb;--failb:#f8dcd6}
+:root{--bg:#e9eeef;--panel:#fbfcfc;--ink:#14252c;--mute:#4f636c;--line:#c5d0d4;--water:#2b7bb3;--drug:#8aa300;--ok:#1c7348;--edge:#a86100;--na:#4a5d66;--fail:#b92f1a;--okb:#dcefe4;--edgeb:#f8e8cb;--nab:#e2e8eb;--failb:#f8dcd6}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif}
 header{padding:20px 24px 12px;max-width:1500px;margin:auto}
 h1{font-size:24px;margin:0 0 6px;line-height:1.3}
 h2{font-size:19px;margin:0 0 10px}
 h3{font-size:15px;margin:0 0 6px}
-header p{margin:0;max-width:78em;color:var(--mute)}
+header p{margin:0 0 8px;max-width:78em;color:var(--mute)}
+.banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;background:#eaf4fa;border:1px solid #a8cde0;color:#1b4965;font-size:13.5px}
+.banner b{padding:1px 7px;border-radius:4px;background:#2b7bb3;color:#fff;font-size:12px}
 main{max-width:1500px;margin:0 auto 48px;padding:0 24px}
 .sim{display:grid;grid-template-columns:270px 1fr;gap:16px;align-items:start}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
@@ -21,7 +23,7 @@ main{max-width:1500px;margin:0 auto 48px;padding:0 24px}
 #cases button:hover{background:#eef3f4}
 #cases button[aria-pressed=true]{background:#e1edf2;border-color:#8cb4c7;font-weight:700}
 .tag{font-size:12px;font-weight:700;padding:1px 7px;border-radius:4px;white-space:nowrap;flex:none}
-.tag.ok{background:var(--okb);color:var(--ok)}.tag.edge{background:var(--edgeb);color:var(--edge)}.tag.fail{background:var(--failb);color:var(--fail)}.tag.note{background:#e4ecef;color:#3d535c}
+.tag.ok{background:var(--okb);color:var(--ok)}.tag.edge{background:var(--edgeb);color:var(--edge)}.tag.na{background:var(--nab);color:var(--na)}.tag.fail{background:var(--failb);color:var(--fail)}.tag.note{background:#e4ecef;color:#3d535c}
 .stagehead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
 .stagehead b{font-size:18px}
 .sp{flex:1}
@@ -32,7 +34,7 @@ svg#stage{width:100%;height:auto;display:block}
 #cap{padding:10px 16px;background:#162830;color:#f3f7f8;font-size:15px;min-height:46px}
 .verdict{display:flex;gap:16px;align-items:baseline;padding:14px 16px;border-top:1px solid var(--line)}
 .big{font-size:28px;font-weight:800;line-height:1;min-width:72px}
-.big.ok{color:var(--ok)}.big.edge{color:var(--edge)}.big.fail{color:var(--fail)}
+.big.ok{color:var(--ok)}.big.edge{color:var(--edge)}.big.na{color:var(--na)}.big.fail{color:var(--fail)}
 .verdict p{margin:0 0 4px}
 #vf{color:var(--mute);font-size:14px}
 .low{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;margin-top:14px}
@@ -57,6 +59,7 @@ section.doc{margin-top:26px}
 <header>
 <h1>化学加药系统动态模拟（通用虚构示例）</h1>
 <p>本页为纯虚构数据示例，展示二维原理动画、实时参数滑块、逐项判定、过程曲线、设备平面位置、输入核对表与待确认清单的标准结构。实际项目请替换为真实设计输入。</p>
+<div class="banner"><b>L2 坐标/ISO布置</b><span>原理图为工艺示意，下方平面走位按示例坐标/ISO 绘制。仅作工程辅助分析与演示，不替代正式签字计算书。</span></div>
 </header>
 <main>
 <div class="sim">
@@ -200,8 +203,10 @@ function plm(k,on,t){var y=k=='w1'?100:520;plume[k].forEach(function(c,i){var u=
 var cur=0,sta=1,par={},O=null,t=0,play=true,last=0;
 function def(i){var p={},k;for(k in D)p[k]=D[k];for(k in CASES[i].p)p[k]=CASES[i].p[k];return p}
 function phase(){var C=O.C,k=C.k,b=O.m;
+ if(O.v=='na')return why(cur,par,O,sta)[0];
  if(k=='heat'){if(t<3)return '补水结束，加药泵停，切断阀关。撬内单向阀到末端切断阀之间的药液被两头关死。';if(t<11)return '封闭段升温 '+f(Math.min(1,(t-3)/8)*par.dT,1)+'°C，压力升到 '+f(pmain(t),0)+' psig。';return O.overT?'最终温度 '+f(O.T1,0)+'°C，超出 70°C 资料范围（不外推），压力估算约 '+f(O.Pt,0)+' psig。':'封闭段压力约 '+f(O.Pt,0)+' psig，塑料管件耐压 '+f(O.rate,0)+' psig。'}
  if(t<2)return '1. 先看启动条件：'+O.ck[0][0]+'（'+O.ck[0][1]+'，要求 '+O.ck[0][2]+'）。';
+ if(O.startUnknown)return '2. 启动条件参数缺失或待确认（且已有检查项不通过，见右侧说明）。';
  if(!O.start)return '2. 条件不满足，切断阀不开，加药泵不启动。';
  if(t<3.2)return '2. 启动条件满足，先打开切断阀。';
  if(t<6)return '3. 加药泵启动，压力升至 '+f(pmain(t),0)+' psig（需要 '+f(b.req,1)+' psig）。';
@@ -210,20 +215,21 @@ function phase(){var C=O.C,k=C.k,b=O.m;
  if(k=='fill')return '4. 空管注药中（演示加速，约 1 秒 = '+f(O.tf/8,1)+' 小时）。';
  if(k=='cl'){var c=clAt(t);return c.on?'4. 泵运行中，取样读数 '+f(c.read,2)+' ppm，储罐内 '+f(c.base,2)+' ppm。':'4. 读数到 1.20 停加药泵；药团流走后读数掉回罐内值，再次启泵。'}
  return '4. 单向阀打开，药液进入主管随水流进储罐。'}
-var cl=[];function mkCl(){cl=[];if(!O||O.C.k!='cl')return;var b=0,on=true,dt=.05,hold=0;for(var x=0;x<=24;x+=dt){var rd=b+(on?O.dz:0);cl.push({t:x,base:b,read:rd,on:on});if(on){b+=O.dz*.005*(par.q*1440/400000);if(rd>=1.2){on=false;hold=x}}else if(x-hold>.5&&b<=.3)on=true}}
-function clAt(x){return cl[Math.min(cl.length-1,Math.max(0,Math.round((x-6)/.05)))]||{base:0,read:0,on:true}}
-function pmain(tt){var k=O.C.k;if(k=='heat')return O.P0+(O.Pt-O.P0)*Math.max(0,Math.min(1,(tt-3)/8));if(!O.start||tt<3.2)return 0;var u=Math.min(1,(tt-3.2)/2.6);if(k=='gas'&&O.m.inj<=0)return u*Math.max(0,O.m.P)*(.55+.45*Math.abs(Math.sin(tt*3)));return O.m.P*u}
+var cl=[];function mkCl(){cl=[];var vQ=num(par,'q');if(!O||O.v=='na'||O.C.k!='cl'||O.dz==null||vQ===null)return;var b=0,on=true,dt=.05,hold=0;for(var x=0;x<=24;x+=dt){var rd=b+(on?O.dz:0);cl.push({t:x,base:b,read:rd,on:on});if(on){b+=O.dz*.005*(vQ*1440/400000);if(rd>=1.2){on=false;hold=x}}else if(x-hold>.5&&b<=.3)on=true}}
+function clAt(x){return cl[Math.min(cl.length-1,Math.max(0,Math.round((x-6)/.05)))]||{base:0,read:0,on:false}}
+function pmain(tt){var k=O.C.k;if(O.v=='na')return 0;if(k=='heat')return (O.P0!=null&&O.Pt!=null)?O.P0+(O.Pt-O.P0)*Math.max(0,Math.min(1,(tt-3)/8)):0;if(!O.start||tt<3.2)return 0;var u=Math.min(1,(tt-3.2)/2.6);if(k=='gas'&&O.m.inj<=0)return u*Math.max(0,O.m.P)*(.55+.45*Math.abs(Math.sin(tt*3)));return O.m.P*u}
 function draw(){
- var C=O.C,k=C.k,h=k=='heat',r=C.path!='f',fi=C.path!='r',gas=k=='gas'&&O.m.inj<=0;
- var c=k=='cl'?clAt(t):null,run=!h&&O.start&&t>3.2,up=run&&t>5.8;
+ var C=O.C,k=C.k,h=k=='heat',r=C.path!='f',fi=C.path!='r',na=O.v=='na',gas=!na&&k=='gas'&&O.m.inj<=0;
+ var vQ=num(par,'q'),vVg=num(par,'vg'),vPfw=num(par,'pfw'),vSet=num(par,'set'),vSg=num(par,'sg');
+ var c=k=='cl'?clAt(t):null,run=!na&&!h&&O.start&&t>3.2,up=run&&t>5.8;
  if(c&&t>6&&!c.on){run=false;up=false}
- var xo1=O.start&&r&&t>2&&!h&&!(c&&!run&&t>6),xo2=O.start&&fi&&t>2&&!h;
+ var xo1=!na&&O.start&&r&&t>2&&!h&&!(c&&!run&&t>6),xo2=!na&&O.start&&fi&&t>2&&!h;
  els.xv1.r.setAttribute('fill',xo1?'#dcefe4':'#f8dcd6');els.xv2.r.setAttribute('fill',xo2?'#dcefe4':'#f8dcd6');
- var flow1=r&&(k=='auto'?O.start:par.q>0),flow2=!h&&fi&&par.q>0;
+ var flow1=!na&&r&&(k=='auto'?O.start:(vQ!==null&&vQ>0)),flow2=!na&&!h&&fi&&(vQ!==null&&vQ>0);
  els.pv.r.setAttribute('fill',flow1?'#dcefe4':'#f8dcd6');
  dots('w1',flow1,t,.24);dots('w2',flow2,t,.34);
  var T6=Math.max(0,t-5.8),fr1=1,fr2=1;
- if(k=='fill'){fr2=Math.min(1,T6/8);fr1=Math.min(1,T6/(8*O.tr/O.tf))}
+ if(k=='fill'&&O.tr>0&&O.tf>0){fr2=Math.min(1,T6/8);fr1=Math.min(1,T6/(8*O.tr/O.tf))}
  var i1=up&&O.h1.inj>0&&xo1,i2=up&&O.h2.inj>0&&xo2;
  pel.d1.setAttribute('opacity',r?(up?.95:.35):.15);pel.d2.setAttribute('opacity',fi?(up?.95:.35):.15);
  dots('d1',i1,t,.28,k=='fill'?fr1:1);dots('d2',i2,t,.28,k=='fill'?fr2:1);
@@ -233,33 +239,34 @@ function draw(){
  pel.r1.setAttribute('opacity',rl1?.9:.15);pel.r2.setAttribute('opacity',rl2?.9:.15);
  dots('r1',rl1,t,.45);dots('r2',rl2,t,.45);
  els.rv1.r.setAttribute('fill',rl1?'#f8dcd6':'#fff');els.rv2.r.setAttribute('fill',rl2?'#f8dcd6':'#fff');
- els.bub.setAttribute('r',k=='gas'?Math.max(0,Math.min(11,par.vg*55*(1-.25*Math.abs(Math.sin(t*3))))):0);
- var hs=h?Math.max(0,Math.min(1,(t-3)/8)):0;
- els.heat.setAttribute('opacity',h?(.25+.75*hs):0);
- var overR=!h&&(O.overT||par.pfw>O.rate);
+ els.bub.setAttribute('r',(!na&&k=='gas'&&vVg!==null)?Math.max(0,Math.min(11,vVg*55*(1-.25*Math.abs(Math.sin(t*3))))):0);
+ var hs=(!na&&h)?Math.max(0,Math.min(1,(t-3)/8)):0;
+ els.heat.setAttribute('opacity',(!na&&h)?(.25+.75*hs):0);
+ var overR=!na&&!h&&vPfw!==null&&O.rate!==null&&(O.overT||vPfw>O.rate);
  els.over1.setAttribute('opacity',overR&&r?(.55+.45*Math.sin(t*5)):0);
  els.over2.setAttribute('opacity',overR&&fi?(.55+.45*Math.sin(t*5)):0);
  var pm=pmain(t);
- els.ptx.textContent=(h?'封闭段压力：':'加药泵出口压力：')+f(pm,1)+' psig';
- els.preq.textContent=h?(O.overT?'已超 70°C 资料范围（不外推）':'塑料管件耐压：'+f(O.rate,0)+' psig（'+f(O.T1,0)+'°C）'):'打进去需要 '+f(O.m.req,1)+' psig｜安全阀 '+f(par.set,0)+' psig';
- els.ae.textContent=k=='cl'?'分析仪 AT-1：'+f(t<6?0:c.read,2)+' ppm':(i1&&fr1>=1?'分析仪 AT-1：'+f(C.path=='b'?ppm(O.h1.inj,80,par.sg):O.dose,2)+' ppm':'分析仪 AT-1：0.00 ppm');
- els.tcl.textContent=k=='cl'?'储罐余氯：'+f(t<6?0:c.base,2)+' ppm':((i1&&fr1>=1)||(i2&&fr2>=1)?'注入后约 '+f(O.dose,2)+' ppm':'本工况无药进罐');
+ els.ptx.textContent=(h?'封闭段压力：':'加药泵出口压力：')+(na?'—':f(pm,1)+' psig');
+ els.preq.textContent=na?'资料不足，待确认输入参数':(h?(O.overT?'已超 70°C 资料范围（不外推）':'塑料管件耐压：'+f(O.rate,0)+' psig（'+f(O.T1,0)+'°C）'):'打进去需要 '+f(O.m.req,1)+' psig｜安全阀 '+f(vSet,0)+' psig');
+ els.ae.textContent=na?'分析仪 AT-1：—':(k=='cl'?'分析仪 AT-1：'+f(t<6?0:c.read,2)+' ppm':(i1&&fr1>=1?'分析仪 AT-1：'+f(C.path=='b'?ppm(O.h1.inj,80,vSg):O.dose,2)+' ppm':'分析仪 AT-1：0.00 ppm'));
+ els.tcl.textContent=na?'资料不足':(k=='cl'?'储罐余氯：'+f(t<6?0:c.base,2)+' ppm':((i1&&fr1>=1)||(i2&&fr2>=1)?'注入后约 '+f(O.dose,2)+' ppm':'本工况无药进罐'));
  els.twat.setAttribute('fill',(i1&&fr1>=1)||(i2&&fr2>=1)?'#99ccb8':'#b5d8ec');
  $('cap').textContent=phase();chart()}
 function chart(){CH.textContent='';var k=O.C.k,x0=56,x1=770,y0=176,y1=14,TM=k=='cl'?24:16,W=x1-x0,H=y0-y1,ser=[],lim=[],ym,i;
+ if(O.v=='na'){$('cht').textContent='过程曲线（资料不足，暂不绘制）';E('text',{x:(x0+x1)/2,y:(y0+y1)/2,'font-size':14,'text-anchor':'middle',fill:'#4f636c'},CH,'关键输入资料不足或待确认，暂不绘制过程曲线');return}
  if(k=='cl'){$('cht').textContent='在线分析仪读数与储罐余氯（ppm，示意时间轴）';ym=1.6;ser=[{c:'#2b7bb3',n:'取样读数',f:function(x){return x<6?0:clAt(x).read}},{c:'#66790a',n:'储罐余氯',f:function(x){return x<6?0:clAt(x).base}}];lim=[[1.2,'1.20 停泵'],[.3,'0.30 以下才启']]}
  else if(k=='fill'){$('cht').textContent='加药管充满程度（%）';ym=110;ser=[{c:'#66790a',n:'补水加药管',f:function(x){return 100*Math.max(0,Math.min(1,(x-5.8)/8))}},{c:'#2b7bb3',n:'回流加药管',f:function(x){return 100*Math.max(0,Math.min(1,(x-5.8)/(8*O.tr/O.tf)))}}];lim=[[100,'充满才有药']]}
- else{$('cht').textContent=k=='heat'?'封闭段压力（psig）':'加药泵出口压力（psig）';ser=[{c:'#66790a',n:k=='heat'?'封闭段':'加药泵出口',f:pmain}];lim=k=='heat'?(O.overT?[[50,'70°C 上限 50（已超温）']]:[[O.rate,'塑料管材耐压 '+f(O.rate,0)]]):[[par.set,'安全阀 '+f(par.set,0)],[O.m.req,'打进去需要 '+f(O.m.req,0)]];ym=Math.max(70,O.m.req*1.12,par.set*1.15,k=='heat'?Math.max(O.Pt,O.overT?50:O.rate)*1.12:0)}
+ else{$('cht').textContent=k=='heat'?'封闭段压力（psig）':'加药泵出口压力（psig）';ser=[{c:'#66790a',n:k=='heat'?'封闭段':'加药泵出口',f:pmain}];lim=k=='heat'?(O.overT?[[50,'70°C 上限 50（已超温）']]:(O.rate!=null?[[O.rate,'塑料管材耐压 '+f(O.rate,0)]]:[])):((typeof par.set==='number'&&isFinite(par.set)?[[par.set,'安全阀 '+f(par.set,0)]]:[]).concat(O.m.req!=null?[[O.m.req,'打进去需要 '+f(O.m.req,0)]]:[]));ym=Math.max(70,(O.m.req||0)*1.12,(typeof par.set==='number'&&isFinite(par.set)?par.set:0)*1.15,k=='heat'?Math.max(O.Pt||0,O.overT?50:(O.rate||0))*1.12:0)}
  var X=function(v){return x0+v/TM*W},Y=function(v){return y0-v/ym*H};
  for(i=0;i<=4;i++){var g=ym*i/4;E('path',{d:'M'+x0+' '+Y(g)+'H'+x1,stroke:'#dbe3e6'},CH);E('text',{x:x0-8,y:Y(g)+4,'font-size':12,'text-anchor':'end'},CH,f(g,ym<5?1:0))}
  var ly=[];lim.slice().sort(function(a,b){return b[0]-a[0]}).forEach(function(l){var y=Y(l[0]),yy=y+4;if(ly.length&&yy-ly[ly.length-1]<15)yy=ly[ly.length-1]+15;ly.push(yy);E('path',{d:'M'+x0+' '+y+'H'+x1,stroke:'#b92f1a','stroke-width':1.5,'stroke-dasharray':'6 4'},CH);E('text',{x:x1+8,y:yy,'font-size':12.5,fill:'#b92f1a'},CH,l[1])});
- var tm=Math.min(t,TM);ser.forEach(function(s,j){var d='';for(var x=0;x<=tm;x+=.05)d+=(d?'L':'M')+X(x).toFixed(1)+' '+Y(s.f(x)).toFixed(1);if(d)E('path',{d:d,fill:'none',stroke:s.c,'stroke-width':2.5,'stroke-linejoin':'round'},CH);E('rect',{x:x0+j*120,y:192,width:14,height:4,fill:s.c},CH);E('text',{x:x0+20+j*120,y:199,'font-size':12.5},CH,s.n)})}
+ var tm=Math.min(t,TM);ser.forEach(function(s,j){var d='';for(var x=0;x<=tm;x+=.05){var val=s.f(x);if(typeof val==='number'&&isFinite(val))d+=(d?'L':'M')+X(x).toFixed(1)+' '+Y(val).toFixed(1)}if(d)E('path',{d:d,fill:'none',stroke:s.c,'stroke-width':2.5,'stroke-linejoin':'round'},CH);E('rect',{x:x0+j*120,y:192,width:14,height:4,fill:s.c},CH);E('text',{x:x0+20+j*120,y:199,'font-size':12.5},CH,s.n)})}
 /* ---------- 界面 ---------- */
 function refresh(){O=calc(cur,par,sta);mkCl();var w=why(cur,par,O,sta);$('ttl').textContent=O.C.n;$('vb').textContent=VT[O.v];$('vb').className='big '+O.v;$('vr').textContent=w[0];$('vf').textContent=w[1];
- var c={ok:'#1c7348',edge:'#a86100',fail:'#b92f1a'}[O.v];els.sr.setAttribute('stroke',c);els.stx.setAttribute('fill',c);els.stx.textContent=VT[O.v];
- $('chk').textContent='';O.ck.forEach(function(r){var tr=document.createElement('tr');r.slice(0,3).forEach(function(v,i){var td=document.createElement('td');if(i)td.className='n';td.textContent=v;tr.appendChild(td)});var td=document.createElement('td'),s=document.createElement('span');s.className='tag '+r[3];s.textContent={ok:'通过',edge:'临界',fail:'不通过',note:'提醒'}[r[3]];td.appendChild(s);tr.appendChild(td);$('chk').appendChild(tr)});
+ var c={ok:'#1c7348',edge:'#a86100',na:'#4a5d66',fail:'#b92f1a'}[O.v]||'#4a5d66';els.sr.setAttribute('stroke',c);els.stx.setAttribute('fill',c);els.stx.textContent=VT[O.v]||O.v;
+ $('chk').textContent='';O.ck.forEach(function(r){var tr=document.createElement('tr');r.slice(0,3).forEach(function(v,i){var td=document.createElement('td');if(i)td.className='n';td.textContent=v;tr.appendChild(td)});var td=document.createElement('td'),s=document.createElement('span');s.className='tag '+r[3];s.textContent={ok:'通过',edge:'临界',na:'资料不足',fail:'不通过',note:'提醒'}[r[3]]||r[3];td.appendChild(s);tr.appendChild(td);$('chk').appendChild(tr)});
  [].forEach.call($('cases').children,function(b,i){b.setAttribute('aria-pressed',i==cur);var v=i==cur?O.v:calc(i,def(i),sta).v,g=b.firstChild;g.className='tag '+v;g.textContent=VT[v]});draw()}
-function ctl(){var B=$('ctls');B.textContent='';O.C.c.forEach(function(k){var q=PAR[k],l=document.createElement('label');l.className='ctl';var s=document.createElement('span');s.textContent=q[0];var o=document.createElement('output'),i=document.createElement('input');i.type='range';i.min=q[2];i.max=q[3];i.step=q[4];if(k=='q'&&O.C.path=='r'){i.max=400;i.step=5}i.value=par[k];i.id='in_'+k;var dec=q[4]<.1?2:q[4]<1?1:0,sh=function(){o.textContent=f(par[k],dec)+' '+q[1]};i.oninput=function(){par[k]=+i.value;sh();refresh()};sh();l.appendChild(s);l.appendChild(o);l.appendChild(i);B.appendChild(l)})}
+function ctl(){var B=$('ctls');B.textContent='';O.C.c.forEach(function(k){var q=PAR[k],l=document.createElement('label');l.className='ctl';var s=document.createElement('span');s.textContent=q[0];var o=document.createElement('output'),i=document.createElement('input');i.type='range';i.min=q[2];i.max=q[3];i.step=q[4];if(k=='q'&&O.C.path=='r'){i.max=400;i.step=5}i.value=par[k];i.id='in_'+k;var dec=q[4]<.1?2:q[4]<1?1:0,sh=function(){o.textContent=f(par[k],dec)+' '+q[1]};i.oninput=function(){par[k]=+i.value;par._ovr=par._ovr||{};par._ovr[k]=1;sh();refresh()};sh();l.appendChild(s);l.appendChild(o);l.appendChild(i);B.appendChild(l)})}
 function go(i){cur=i;par=def(i);t=0;refresh();ctl()}
 CASES.forEach(function(c,i){var b=document.createElement('button');b.appendChild(document.createElement('span'));var s=document.createElement('span');s.textContent=c.n;b.appendChild(s);b.onclick=function(){go(i);setPlay(true)};$('cases').appendChild(b)});
 function setPlay(v){play=v;$('pause').textContent=v?'暂停':'继续'}
@@ -298,7 +305,7 @@ function loop(n){var d=Math.min(.05,(n-last)/1000);last=n;if(play){t+=d;draw()}r
 ['热膨胀泄压','fail','撬内安全阀在单向阀上游','停泵关阀后封闭段晒热憋压，无泄压途径。','补充热膨胀泄压阀。'],
 ['首次空管充满','edge','1" 管长 30–40 m','小流量泵充满空管需数小时至数天。','开车前预先灌满并排气。']
 ].forEach(function(r){var tr=document.createElement('tr'),n={ok:'可以',edge:'偏紧',fail:'要改'};[r[0],null,r[2],r[3],r[4]].forEach(function(v,i){var td=document.createElement('td');if(i==1){var s=document.createElement('span');s.className='tag '+r[1];s.textContent=n[r[1]];td.appendChild(s)}else td.textContent=v;tr.appendChild(td)});$('inp').appendChild(tr)});
-window.SIM={calc:calc,def:def,CASES:CASES,why:why,seek:function(x){t=x;setPlay(false);draw()},go:go};
+window.SIM={calc:calc,def:def,CASES:CASES,why:why,PAR:PAR,D:D,VT:VT,state:function(){return {O:O,par:par}},setPar:function(k,v){if(v===undefined)delete par[k];else par[k]=v;refresh()},seek:function(x){t=x;setPlay(false);draw()},go:go};
 go(0);if(matchMedia('(prefers-reduced-motion:reduce)').matches){t=12;setPlay(false);draw()}
 requestAnimationFrame(function(n){last=n;loop(n)});
 })();

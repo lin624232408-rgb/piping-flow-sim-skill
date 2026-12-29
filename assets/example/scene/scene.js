@@ -56,34 +56,38 @@ function marks(){
 }
 /* ===== 随时间变化的状态 ===== */
 let clv=[];
-function onCalc(){clv=[];if(!O||O.C.k!='cl')return;let b=0,on=true,hold=0;for(let x=0;x<=24;x+=.05){const rd=b+(on?O.dz:0);clv.push({base:b,read:rd,on});if(on){b+=O.dz*.005*(par.q*1440/400000);if(rd>=1.2){on=false;hold=x}}else if(x-hold>.5&&b<=.3)on=true}}
-const clAt=x=>clv[Math.min(clv.length-1,Math.max(0,Math.round((x-6)/.05)))]||{base:0,read:0,on:true};
+function onCalc(){clv=[];const vQ=num(par,'q');if(!O||O.v==='na'||O.C.k!='cl'||O.dz==null||vQ===null)return;let b=0,on=true,hold=0;for(let x=0;x<=24;x+=.05){const rd=b+(on?O.dz:0);clv.push({base:b,read:rd,on});if(on){b+=O.dz*.005*(vQ*1440/400000);if(rd>=1.2){on=false;hold=x}}else if(x-hold>.5&&b<=.3)on=true}}
+const clAt=x=>clv[Math.min(clv.length-1,Math.max(0,Math.round((x-6)/.05)))]||{base:0,read:0,on:false};
 function flow0(){
  const f=[],rel=[0,0],xo=[0,0];let trap=0,hot=[0,0];
  if(mode>=0){MODES[mode].w.forEach(k=>{if(RT[k])f.push({k,front:t*9,c:k[0]=='s'?'suc':'w',v:1.6})});return{f,rel,xo,trap,hot}}
+ if(!O||O.v==='na')return{f,rel,xo,trap,hot,c:null,run:false,up:false,gas:false,f1:false,f2:false,i1:false,i2:false,wait:false};
+ const vQ=num(par,'q'),vPfw=num(par,'pfw');
  const C=O.C,k=C.k,h=k=='heat',r=C.path!='f',fi=C.path!='r',gas=k=='gas'&&O.m.inj<=0,c=k=='cl'?clAt(t):null;
  let run=!h&&O.start&&t>3.2,up=run&&t>5.8;if(c&&t>6&&!c.on){run=up=false}
  xo[0]=O.start&&r&&t>2&&!h&&!(c&&!run&&t>6);xo[1]=O.start&&fi&&t>2&&!h;
- const f1=r&&(k=='auto'?O.start:par.q>0),f2=!h&&fi&&par.q>0;
- const T6=Math.max(0,t-5.8);let fr=[1,1];if(k=='fill')fr=[Math.min(1,T6/(8*O.tr/O.tf)),Math.min(1,T6/8)];
+ const f1=r&&(k=='auto'?O.start:(vQ!==null&&vQ>0)),f2=!h&&fi&&(vQ!==null&&vQ>0);
+ const T6=Math.max(0,t-5.8);let fr=[1,1];if(k=='fill'&&O.tr>0&&O.tf>0)fr=[Math.min(1,T6/(8*O.tr/O.tf)),Math.min(1,T6/8)];
  const i1=up&&O.h1.inj>0&&xo[0],i2=up&&O.h2.inj>0&&xo[1];
  const pp=k=='auto'?'mp':'jp',rA=k=='auto'?'mp_recA':'recA',rB=k=='auto'?'mp_recB':'recB';
  if(f1){if(RT['s_'+pp])f.push({k:'s_'+pp,front:1e3,c:'w',v:1.2});[rA,rB].forEach(K=>{if(RT[K])f.push({k:K,front:1e3,c:'w',v:1.2,inj:INJ[K],mf:i1&&k!='fill'?INJ[K]+Math.max(0,t-5.8)*3.2:-1})})}
- if(f2)['fillA','fillB'].forEach(K=>{if(RT[K])f.push({k:K,front:1e3,c:'w',v:1.2+par.q/1000*1.2,inj:INJ[K],mf:i2&&(k!='fill'||fr[1]>=1)?INJ[K]+Math.max(0,k=='fill'?T6-8:T6)*3.6:-1})});
+ if(f2)['fillA','fillB'].forEach(K=>{if(RT[K])f.push({k:K,front:1e3,c:'w',v:1.2+(vQ||0)/1000*1.2,inj:INJ[K],mf:i2&&(k!='fill'||fr[1]>=1)?INJ[K]+Math.max(0,k=='fill'?T6-8:T6)*3.6:-1})});
  if(k=='cl'&&t>6&&!c.on){f.forEach(x=>{if(x.inj!=null)x.mf=c.base>.05?1e3:-1})}
  const seg=(K,i,in_)=>{if(!RT[K])return;const L0=len(K);if(k=='fill')f.push({k:K,front:up?L0*fr[i]:0,c:'d',v:in_?.9:0});else f.push({k:K,front:L0,c:'d',v:in_?.9:0})};
  if(r||(!h&&C.path=='b'))seg('dose1',0,i1);if(fi)seg('dose2',1,i2);
  rel[0]=up&&O.h1.rel>0?1:0;rel[1]=up&&O.h2.rel>0?1:0;if(gas&&up)rel[0]=0;
- if(h)trap=O.overT||O.rate<=0?1:Math.min(1,pmain(t)/O.rate);
- const over=!h&&(O.overT||par.pfw>O.rate);hot=[over&&r?1:0,over&&fi?1:0];
+ if(h)trap=O.overT||!O.rate||O.rate<=0?1:Math.min(1,pmain(t)/O.rate);
+ const over=!h&&vPfw!==null&&O.rate!==null&&(O.overT||vPfw>O.rate);hot=[over&&r?1:0,over&&fi?1:0];
  return{f,rel,xo,trap,hot,c,run,up,gas,f1,f2,i1:i1&&fr[0]>=1,i2:i2&&fr[1]>=1,wait:k=='fill'}
 }
-function pmain(tt){const k=O.C.k;if(k=='heat')return O.P0+(O.Pt-O.P0)*Math.max(0,Math.min(1,(tt-3)/8));if(!O.start||tt<3.2)return 0;const u=Math.min(1,(tt-3.2)/2.6);if(k=='gas'&&O.m.inj<=0)return u*Math.max(0,O.m.P)*(.55+.45*Math.abs(Math.sin(tt*3)));return O.m.P*u}
+function pmain(tt){if(!O||O.v==='na')return 0;const k=O.C.k;if(k=='heat')return (O.P0!=null&&O.Pt!=null)?O.P0+(O.Pt-O.P0)*Math.max(0,Math.min(1,(tt-3)/8)):0;if(!O.start||tt<3.2)return 0;const u=Math.min(1,(tt-3.2)/2.6);if(k=='gas'&&O.m.inj<=0)return u*Math.max(0,O.m.P)*(.55+.45*Math.abs(Math.sin(tt*3)));return O.m.P*u}
 function phase(){
  if(mode>=0){const m=MODES[mode];return t<5?m.t:m.u}
+ if(!O||O.v==='na')return why(cur,par,O,STN)[0];
  const k=O.C.k,b=O.m;
  if(k=='heat')return t<3?'补水结束，加药泵停，切断阀关闭。撬内单向阀到末端切断阀之间的药液被关在管里。':t<11?'管段升温 '+f(Math.min(1,(t-3)/8)*par.dT,1)+'°C，药液膨胀，压力升至 '+f(pmain(t),0)+' psig。':O.overT?'封闭段温度 '+f(O.T1,0)+'°C，超出 70°C 资料范围（不外推），压力约 '+f(O.Pt,0)+' psig。':'封闭段压力约 '+f(O.Pt,0)+' psig，管材耐压 '+f(O.rate,0)+' psig。';
  if(t<2)return '1. 先看启动条件。'+O.ck[0][0]+'：'+O.ck[0][1]+'，要求 '+O.ck[0][2]+'。';
+ if(O.startUnknown)return '2. 启动条件参数缺失或待确认（且已有检查项不通过，见右侧说明）。';
  if(!O.start)return '2. 条件不满足，切断阀不开，加药泵不启动，没有药进入主管。';
  if(t<3.2)return '2. 条件满足，先开加药切断阀。';
  if(t<6)return '3. 加药泵启动，压力升到 '+f(pmain(t),0)+' psig，需要顶到 '+f(b.req,1)+' psig。';
@@ -110,6 +114,7 @@ const TG={XV1:[[4,-0.3,1.9]],XV2:[[4,-4.4,1.9]],INJ1:[[4,-2,2.0]],INJ2:[[4,-6,2.
 function tags(st){
  const q=[],a=(k,s,c,p)=>q.push([TG[k][0],s,c,p]);
  if(mode<0){
+  if(!O||O.v==='na')return q;
   const r=O.C.path!='f'&&O.C.k!='heat',fi=O.C.path!='r';
   if(r){a('INJ1','回流注入点 INJ-1'+(st.i1?'：'+(O.C.path=='b'?f(ppm(O.h1.inj,80,par.sg),2):f(O.C.k=='cl'?O.dz:O.dose,2))+' ppm':st.wait?'：药还没到':'：没有药进来'),st.i1?'dr':'',9.4);a('XV1','切断阀 XV-1 '+(st.xo[0]?'开':'关'),'',5);a('AT',st.c?'在线分析仪 AT-1：'+f(t<6?0:st.c.read,2)+' ppm':'在线分析仪 AT-1（下游 2.5 m）','',8.6);a('PCVS','小回流阀 '+(st.f1?'开':'关，要 120 psig'),st.f1?'':'bad',8.5);a('FT1','主回流流量计 FT-R1','',4)}
   if(fi){a('INJ2',O.C.k=='heat'?'补水注入点 INJ-2':'补水注入点 INJ-2'+(st.i2?'：'+f(ppm(O.h2.inj,O.C.path=='b'?par.q:O.qw,par.sg),2)+' ppm':st.wait?'：药还没到':'：没有药进来'),st.i2?'dr':'',9.3);a('XV2','切断阀 XV-2 '+(st.xo[1]?'开':'关'),'',5);if(O.C.k!='heat')a('FT2','补水流量计 FT-F1','',4)}
@@ -122,5 +127,5 @@ function tags(st){
  return q
 }
 const ID={'1':.0243,'2':.0525,'3':.0779,'4':.1023,'6':.1541,'8':.2027,'10':.2545,'12':.3032};
-function flowOf(l){if(mode>=0||!O||!ACT.has(l))return null;const F0=L[l].fn;if(F0=='dose'){const h=l=='CH-101'?O.h1:O.h2;return{q:h.inj,p:h.P}}const rw=O.C.path=='b'?80:O.qw;if((onR.fillA&&onR.fillA.has(l))||(onR.fillB&&onR.fillB.has(l))){const both=onR.fillA&&onR.fillB&&onR.fillA.has(l)&&onR.fillB.has(l);return O.C.path=='r'?null:{q:both?par.q:par.q/2,half:!both,p:par.pfw}}if(l=='W-201'||l=='W-202')return{q:rw,p:par.pfw};return null}
+function flowOf(l){if(mode>=0||!O||O.v==='na'||!ACT.has(l))return null;const F0=L[l].fn;if(F0=='dose'){const h=l=='CH-101'?O.h1:O.h2;return{q:h.inj,p:h.P}}const rw=O.C.path=='b'?80:O.qw;if((onR.fillA&&onR.fillA.has(l))||(onR.fillB&&onR.fillB.has(l))){const both=onR.fillA&&onR.fillB&&onR.fillA.has(l)&&onR.fillB.has(l);return O.C.path=='r'?null:{q:both?par.q:par.q/2,half:!both,p:par.pfw}}if(l=='W-201'||l=='W-202')return{q:rw,p:par.pfw};return null}
 function detail(l){const x=L[l],q=flowOf(l),rows=[];if(q){const g=x.fn=='dose';rows.push([g?'本工况药量':'本工况流量',g?(q.q>0?f(q.q*3785.412,q.q<.002?1:0)+' mL/分':'没有流动'):f(q.q,0)+' gpm'+(q.half?'（按两罐平分）':'')]);if(!g&&q.q>0&&ID[x.nps])rows.push(['真实流速',f(q.q*6.309e-5/(.785398*ID[x.nps]*ID[x.nps]),2)+' m/s']);if(g&&q.q>0)rows.push(['真实流速',f(q.q*6.309e-5/(.785398*ID[1]*ID[1])*1000,1)+' mm/s']);rows.push([g?'加药泵出口压力':'注入点压力',f(q.p,0)+' psig'])}return rows}
