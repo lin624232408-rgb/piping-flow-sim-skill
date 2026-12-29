@@ -1,1 +1,20 @@
-init
+<h2>管线清单（由 lines.csv 导入，公制 DN）</h2>
+<p>本示例演示<strong>无 Navisworks</strong> 的 CSV 直出三维通路（<code>L2 坐标/ISO布置</code>），主管 P-102 升至 EL +18 m 管廊，管径保留公制 <code>DN150 / DN100 / DN50</code> 原文显示。</p>
+<div class="scroll" style="max-height:480px;overflow-y:auto"><table id="lt"><thead><tr><th>管线</th><th>管径</th><th>作用和走向</th><th>来源/ISO</th><th>P&amp;ID</th><th>中心线长 m</th></tr></thead><tbody></tbody></table></div>
+<div class="two">
+<div><h2>6 条基础公式与手算示例（适用范围：单相不可压缩牛顿流体稳态）</h2>
+<ul>
+<li><strong>静压头</strong>：<code>H_stat = (Z2 − hs) + P2/(ρg)</code>。默认算例：<code>(18 − 3) + 150/9.81 = 30.29 m</code>。</li>
+<li><strong>沿程与局部阻力</strong>：<code>H_f = (f·L/D + ΣK)·v²/(2g)</code>。DN100（D=0.1023 m，L=65 m，f=0.020，ΣK=8）在 60 m³/h 时 <code>v = 2.03 m/s</code>，<code>H_f = 4.34 m</code>（含吸入总计 4.95 m）。</li>
+<li><strong>泵-管路联立交点</strong>：联立 <code>H0 − k_p·(Q_proc + Q_rec)² = H_stat,eff + k_sys·Q_proc²</code>（计入回流分流导致的泵扬程下降）。默认 Q_rec=0、ΔPcv=80 kPa 时 <code>Q_proc = 62.6 m³/h @ 43.8 m</code>；开 Q_rec=30 m³/h 时联立得 <code>Q_proc = 39.5 m³/h @ 40.6 m</code>。</li>
+<li><strong>汽蚀余量 NPSHa</strong>：<code>(P_atm − P_v)/(ρg) + (hs − Z_pump) − H_f,suc</code>。30 °C / hs=3.0 m 时 12.04 m（裕量 8.84 m，充足）；85 °C / hs=0.9 m / 滤网脏堵 1.8 m 时仅 3.04 m &lt; NPSHr 3.2 m（汽蚀）。</li>
+<li><strong>最小连续流量</strong>：<code>Q_pump = Q_proc + Q_rec ≥ Q_min</code>（20 m³/h）。</li>
+<li><strong>关死压力与泄放保护</strong>：高液位 hs=4.5 m 时 <code>P_shutoff = P_suc,max + ρgH0 = 39.2 + 569.0 = 608.2 kPag</code>；区分 <code>P_set = 590 ≤ DP = 620 kPag</code> 时的有效泄放保护与 <code>P_set = 650 &gt; DP = 620 kPag</code> 时的下游超压失败。</li>
+</ul></div>
+<div><h2>边界与免责声明</h2>
+<ul>
+<li>全部坐标、设备包络与工艺参数均为<strong>虚构示例数据</strong>，仅用于演示和回归验收。</li>
+<li>简化的二次曲线与常摩擦系数模型不适用于高黏度、气液两相流或驼峰型不稳定泵曲线。</li>
+<li><strong>本页面仅作工程辅助分析与沟通演示，不替代正式签字计算书与专业审查结论。</strong></li>
+</ul></div>
+</div>

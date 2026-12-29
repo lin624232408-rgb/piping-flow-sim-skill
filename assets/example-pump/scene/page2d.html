@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>离心泵输送系统工况模拟（通用示例）</title>
+<style>
+:root{--bg:#e9eeef;--panel:#fbfcfc;--ink:#14252c;--mute:#4f636c;--line:#c5d0d4;--water:#2b7bb3;--ok:#1c7348;--edge:#a86100;--na:#4a5d66;--fail:#b92f1a;--okb:#dcefe4;--edgeb:#f8e8cb;--nab:#e2e8eb;--failb:#f8dcd6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif}
+header{padding:18px 24px 12px;max-width:1420px;margin:auto}
+h1{font-size:23px;margin:0 0 6px;line-height:1.3}
+h2{font-size:18px;margin:0 0 10px}
+header p{margin:0 0 8px;color:var(--mute)}
+.banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;background:#eaf4fa;border:1px solid #a8cde0;color:#1b4965;font-size:13.5px}
+.banner b{padding:1px 7px;border-radius:4px;background:#2b7bb3;color:#fff;font-size:12px}
+main{max-width:1420px;margin:0 auto 44px;padding:0 24px}
+.sim{display:grid;grid-template-columns:270px 1fr;gap:16px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+#cases{padding:10px;display:flex;flex-direction:column;gap:4px}
+#cases button{text-align:left;border:1px solid transparent;background:transparent;border-radius:7px;padding:8px 10px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:8px;line-height:1.35}
+#cases button:hover{background:#eef3f4}
+#cases button[aria-pressed=true]{background:#e1edf2;border-color:#8cb4c7;font-weight:700}
+.tag{font-size:12px;font-weight:700;padding:1px 7px;border-radius:4px;white-space:nowrap;flex:none}
+.tag.ok{background:var(--okb);color:var(--ok)}.tag.edge{background:var(--edgeb);color:var(--edge)}.tag.na{background:var(--nab);color:var(--na)}.tag.fail{background:var(--failb);color:var(--fail)}.tag.note{background:#e4ecef;color:#3d535c}
+.stagehead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.stagehead b{font-size:18px}
+.sp{flex:1}
+.btn{font:inherit;font-size:14px;padding:5px 12px;border-radius:6px;border:1px solid #9eb0b8;background:#fff;color:var(--ink);cursor:pointer}
+.btn:hover{background:#edf3f5}
+.stagewrap{padding:10px 12px 4px;background:#f4f7f8}
+svg#stage,svg#curve{width:100%;height:auto;display:block}
+#cap{padding:10px 16px;background:#162830;color:#f3f7f8;font-size:14.5px;min-height:44px}
+.verdict{display:flex;gap:16px;align-items:baseline;padding:14px 16px;border-top:1px solid var(--line)}
+.big{font-size:28px;font-weight:800;line-height:1;min-width:86px}
+.big.ok{color:var(--ok)}.big.edge{color:var(--edge)}.big.na{color:var(--na)}.big.fail{color:var(--fail)}
+.verdict p{margin:0 0 4px}
+#vf{color:var(--mute);font-size:14px}
+.low{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin-top:14px}
+.pad{padding:14px 16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #dde4e7;vertical-align:top}
+th{color:var(--mute);font-weight:600;white-space:nowrap}
+.n{font-variant-numeric:tabular-nums}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin-bottom:10px;font-size:14px}
+.ctl output{font-weight:700;font-variant-numeric:tabular-nums}
+.ctl input{grid-column:1/3;width:100%;accent-color:var(--water)}
+section.doc{margin-top:20px}
+.scroll{overflow-x:auto}
+@media(max-width:980px){.sim,.low{grid-template-columns:1fr}#cases{flex-direction:row;flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header>
+<h1>离心泵输送系统工况检查与二维示意（通用示例）</h1>
+<p>纯虚构公制 DN 离心泵系统（TK-101 → PMP-101 → 高位容器 V-102，带最小流量回流 P-103 与安全阀泄放 P-104），覆盖 6 条基础水力/超压公式与防缺参护栏。</p>
+<div class="banner"><b>L2 坐标/ISO布置</b><span>本二维页为流程原理示意，配套三维页由 lines.csv / equip.csv 坐标直出。仅作工程辅助分析与演示，不替代正式签字计算书。</span></div>
+</header>
+<main>
+<div class="sim">
+<nav class="panel" aria-label="工况列表"><div id="cases"></div></nav>
+<div>
+<div class="panel">
+<div class="stagehead"><b id="ttl">—</b><span class="sp"></span><button class="btn" id="pause">暂停</button><button class="btn" id="replay">重播</button><button class="btn" id="reset">恢复默认</button></div>
+<div class="stagewrap"><svg id="stage" viewBox="0 0 960 320" aria-label="离心泵工艺流程图"></svg></div>
+<div id="cap" aria-live="polite"></div>
+<div class="verdict"><div class="big" id="vb">—</div><div><p id="vr"></p><p id="vf"></p></div></div>
+</div>
+<div class="low">
+<div class="panel pad"><h2>逐项检查</h2><div class="scroll"><table><thead><tr><th>检查项</th><th>计算值</th><th>判据/要求</th><th>结果</th></tr></thead><tbody id="chk"></tbody></table></div></div>
+<div class="panel pad"><h2>可调参数</h2><div id="ctls"></div></div>
+</div>
+<div class="panel pad" style="margin-top:14px">
+<h2>泵特性曲线与管路系统曲线（H–Q 实时交点）</h2>
+<svg id="curve" viewBox="0 0 820 220" aria-label="泵与管路特性曲线"></svg>
+</div>
+</div>
+</div>
+<section class="doc panel pad">
+<h2>参数来源与确认状态核对表</h2>
+<div class="scroll"><table><thead><tr><th>参数键</th><th>参数名称</th><th>默认值</th><th>单位</th><th>来源文件</th><th>版本/页码</th><th>确认状态</th></tr></thead><tbody id="srcTbl"></tbody></table></div>
+</section>
+</main>
+<script>
+__CALC__
+function def(i){var p={},k;for(k in D)p[k]=D[k];for(k in CASES[i].p)p[k]=CASES[i].p[k];return p}
+var $=function(id){return document.getElementById(id)};
+var NS='http://www.w3.org/2000/svg';
+function E(t,a,p,tx){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(tx!=null)e.textContent=tx;if(p)p.appendChild(e);return e}
+
+/* ---------- 流程图 SVG ---------- */
+var S=$('stage');
+/* 储罐 TK-101 */
+E('rect',{x:42,y:105,width:116,height:165,rx:10,fill:'#dfeef7',stroke:'#2b7bb3','stroke-width':2},S);
+var rLiq=E('rect',{x:46,y:170,width:108,height:96,rx:6,fill:'#9ecae3'},S);
+E('text',{x:100,y:95,'text-anchor':'middle','font-size':13.5,'font-weight':700},S,'储罐 TK-101');
+var txHs=E('text',{x:100,y:252,'text-anchor':'middle','font-size':12.5,fill:'#163a52'},S,'—');
+/* 高位容器 V-102 */
+E('rect',{x:780,y:42,width:136,height:150,rx:12,fill:'#edf3f5',stroke:'#4f636c','stroke-width':2},S);
+E('text',{x:848,y:95,'text-anchor':'middle','font-size':13.5,'font-weight':700},S,'高位容器 V-102');
+var txV2=E('text',{x:848,y:120,'text-anchor':'middle','font-size':12.5,fill:'#4f636c'},S,'—');
+var txP2=E('text',{x:848,y:142,'text-anchor':'middle','font-size':12.5,fill:'#4f636c'},S,'—');
+/* 管路 */
+var PATHS={
+ suc:'M158 232 H300',
+ dis:'M356 232 H540 V120 H780',
+ rec:'M420 232 V290 H110 V270',
+ rel:'M480 232 V56 H100 V105'
+};
+var pel={};
+['suc','dis','rec','rel'].forEach(function(k){
+ var col=k==='suc'?'#2b7bb3':k==='dis'?'#1c7348':k==='rec'?'#a86100':'#b92f1a';
+ E('path',{d:PATHS[k],fill:'none',stroke:'#cfd9dd','stroke-width':k==='suc'?16:k==='dis'?14:9,'stroke-linecap':'round','stroke-linejoin':'round'},S);
+ pel[k]=E('path',{d:PATHS[k],fill:'none',stroke:col,'stroke-width':k==='suc'?10:k==='dis'?9:5,'stroke-linecap':'round','stroke-linejoin':'round',opacity:.3},S);
+ pel[k].L=pel[k].getTotalLength();
+});
+/* 离心泵 PMP-101 */
+var rPump=E('circle',{cx:328,cy:232,r:28,fill:'#fff',stroke:'#14252c','stroke-width':2.5},S);
+E('polygon',{points:'318,220 344,232 318,244',fill:'#2b7bb3'},S);
+E('text',{x:328,y:276,'text-anchor':'middle','font-size':13,'font-weight':700},S,'离心泵 PMP-101');
+/* 阀门标签 */
+var rPsv=E('rect',{x:445,y:110,width:70,height:26,rx:5,fill:'#fff',stroke:'#3e545d','stroke-width':1.8},S);
+E('text',{x:480,y:127,'text-anchor':'middle','font-size':11.5,'font-weight':700},S,'PSV-101');
+var rCv=E('rect',{x:625,y:107,width:68,height:26,rx:5,fill:'#fff',stroke:'#3e545d','stroke-width':1.8},S);
+E('text',{x:659,y:124,'text-anchor':'middle','font-size':11.5,'font-weight':700},S,'控制阀 CV');
+E('text',{x:230,y:218,'text-anchor':'middle','font-size':11.5,fill:'#2b7bb3'},S,'P-101 (DN150)');
+E('text',{x:660,y:96,'text-anchor':'middle','font-size':11.5,fill:'#1c7348'},S,'P-102 (DN100)');
+E('text',{x:280,y:308,'text-anchor':'middle','font-size':11.5,fill:'#a86100'},S,'P-103 最小流量回流 (DN50)');
+E('text',{x:290,y:48,'text-anchor':'middle','font-size':11.5,fill:'#b92f1a'},S,'P-104 安全阀泄放 (DN50)');
+/* 顶部状态框 */
+var rSt=E('rect',{x:560,y:16,width:170,height:46,rx:8,fill:'#fff',stroke:'#9eb0b8','stroke-width':2},S);
+var txSt=E('text',{x:645,y:46,'text-anchor':'middle','font-size':20,'font-weight':800},S,'—');
+var txInfo=E('text',{x:560,y:215,'font-size':12.5,fill:'#14252c'},S,'—');
+var txNpsh=E('text',{x:560,y:236,'font-size':12.5,fill:'#4f636c'},S,'—');
+
+var dotG=E('g',{},S),dotsMap={};
+[['suc',6,'#e3f2fb'],['dis',12,'#dcf5e7'],['rec',8,'#fff2db'],['rel',8,'#fde2dd']].forEach(function(z){
+ dotsMap[z[0]]=[];
+ for(var i=0;i<z[1];i++)dotsMap[z[0]].push(E('circle',{r:3.8,fill:z[2],opacity:0},dotG));
+});
+function moveDots(k,on,spd){
+ var arr=dotsMap[k],L=pel[k].L;
+ arr.forEach(function(c,i){
+  if(!on){c.setAttribute('opacity',0);return}
+  var pt=pel[k].getPointAtLength(((i/arr.length+t*spd)%1)*L);
+  c.setAttribute('cx',pt.x);c.setAttribute('cy',pt.y);c.setAttribute('opacity',.95);
+ });
+}
+
+/* ---------- H-Q 曲线 SVG ---------- */
+var CV=$('curve');
+function drawCurve(){
+ CV.textContent='';
+ var x0=56,x1=770,y0=182,y1=16,W=x1-x0,H=y0-y1,qMax=100,hMax=85;
+ if(O&&O.v==='na'){E('text',{x:(x0+x1)/2,y:(y0+y1)/2,'text-anchor':'middle','font-size':14,fill:'#4f636c'},CV,'关键输入资料不足或待确认，暂不绘制特性曲线');return}
+ var X=function(q){return x0+q/qMax*W},Y=function(h){return y0-Math.min(hMax,Math.max(0,h))/hMax*H};
+ for(var i=0;i<=4;i++){
+  var hv=hMax*i/4;
+  E('line',{x1:x0,y1:Y(hv),x2:x1,y2:Y(hv),stroke:'#dde5e8'},CV);
+  E('text',{x:x0-8,y:Y(hv)+4,'text-anchor':'end','font-size':11.5,fill:'#4f636c'},CV,f(hv,0)+' m');
+ }
+ for(var q=0;q<=qMax;q+=20){
+  E('line',{x1:X(q),y1:y1,x2:X(q),y2:y0,stroke:'#eef2f4'},CV);
+  E('text',{x:X(q),y:y0+16,'text-anchor':'middle','font-size':11.5,fill:'#4f636c'},CV,q+' m³/h');
+ }
+ var vH0=num(par,'h0'),vQmin=num(par,'qmin'),vQrec=num(par,'qrec')||0;
+ if(vQmin!==null){
+  E('line',{x1:X(vQmin),y1:y1,x2:X(vQmin),y2:y0,stroke:'#a86100','stroke-dasharray':'5 4','stroke-width':1.5},CV);
+  E('text',{x:X(vQmin)+5,y:y1+14,'font-size':11.5,fill:'#a86100'},CV,'Qmin '+f(vQmin,0));
+ }
+ if(vH0!==null){
+  var dp='';
+  for(var qq=0;qq<=qMax;qq+=2)dp+=(dp?'L':'M')+X(qq).toFixed(1)+' '+Y(pumpH(vH0,qq+vQrec)).toFixed(1);
+  E('path',{d:dp,fill:'none',stroke:'#2b7bb3','stroke-width':2.5},CV);
+  E('text',{x:X(8),y:Y(pumpH(vH0,8+vQrec))-8,'font-size':12,fill:'#2b7bb3','font-weight':700},CV,vQrec>0?'扣除回流后泵可用扬程 H_p(Q_proc+Q_rec)':'泵特性曲线 H_p(Q)');
+ }
+ if(O&&O.hStatEff!==null){
+  var ds='';
+  for(var qq=0;qq<=qMax;qq+=2){
+   var hs=sysH(O.hStatEff,qq);
+   if(hs<=hMax)ds+=(ds?'L':'M')+X(qq).toFixed(1)+' '+Y(hs).toFixed(1);
+  }
+  if(ds)E('path',{d:ds,fill:'none',stroke:'#1c7348','stroke-width':2.5},CV);
+  E('text',{x:X(68),y:Y(Math.min(hMax-6,sysH(O.hStatEff,68)))-8,'font-size':12,fill:'#1c7348','font-weight':700},CV,'管路系统曲线 H_sys(Q)');
+ }
+ if(O&&!O.blocked&&!O.noFlow&&O.hOp!==null&&O.qProc>0){
+  E('circle',{cx:X(O.qProc),cy:Y(O.hOp),r:5.5,fill:'#b92f1a',stroke:'#fff','stroke-width':1.8},CV);
+  E('text',{x:X(O.qProc)+8,y:Y(O.hOp)+4,'font-size':12,'font-weight':700,fill:'#b92f1a'},CV,'工作点 ('+f(O.qProc,1)+' m³/h, '+f(O.hOp,1)+' m)');
+ }
+}
+
+var cur=0,par={},O=null,t=0,play=true,last=0;
+var ST_LBL={confirmed:['已确认','ok'],assumed:['工程假设','edge'],unconfirmed:['待确认','na'],missing:['缺失','na'],conflict:['多源冲突','fail']};
+function renderSources(){
+ var tb=$('srcTbl');tb.textContent='';
+ Object.keys(PAR).forEach(function(k){
+  var q=PAR[k],m=q[5]||{source:'未注明',revPage:'—',status:'unconfirmed'};
+  var tr=document.createElement('tr');
+  [k,q[0],D[k]!=null?String(D[k]):'—',q[1]||'—',m.source||'—',m.revPage||'—'].forEach(function(v,idx){
+   var td=document.createElement('td');if(idx===2)td.className='n';td.textContent=v;tr.appendChild(td);
+  });
+  var st=ST_LBL[m.status]||['待确认','na'];
+  var td=document.createElement('td'),sp=document.createElement('span');sp.className='tag '+st[1];sp.textContent=st[0];td.appendChild(sp);tr.appendChild(td);
+  tb.appendChild(tr);
+ });
+}
+function draw(){
+ if(!O)return;
+ var na=O.v==='na';
+ var vHs=num(par,'hs'),vZ2=num(par,'z2'),vP2=num(par,'p2');
+ txHs.textContent=vHs!==null?'液位 '+f(vHs,1)+' m':'液位：缺资料';
+ txV2.textContent=vZ2!==null?'入口 EL +'+f(vZ2,1)+' m':'标高：缺资料';
+ txP2.textContent=vP2!==null?'压力 '+f(vP2,0)+' kPag':'压力：缺资料';
+ if(vHs!==null){var lh=Math.max(12,Math.min(145,vHs/5.0*145));rLiq.setAttribute('y',266-lh);rLiq.setAttribute('height',lh)}
+ var sucOn=!na&&!O.overDp&&!O.cav&&(O.flowDis||O.flowRec||O.flowRel);
+ pel.suc.setAttribute('opacity',(!na&&O.cav)?(.55+.35*Math.sin(t*6)):(sucOn?.95:.22));
+ pel.suc.setAttribute('stroke',(!na&&O.cav)?'#b92f1a':'#2b7bb3');
+ pel.dis.setAttribute('opacity',(!na&&O.overDp)?(.55+.35*Math.sin(t*6)):((!na&&O.flowDis)?.95:.2));
+ pel.dis.setAttribute('stroke',(!na&&O.overDp)?'#b92f1a':'#1c7348');
+ pel.rec.setAttribute('opacity',(!na&&O.flowRec)?.95:.18);
+ pel.rel.setAttribute('opacity',(!na&&O.flowRel)?.95:.18);
+ rPump.setAttribute('fill',(!na&&(O.cav||O.overDp||O.lowFlow||O.noFlow))?'#f8dcd6':'#fff');
+ rPsv.setAttribute('fill',(!na&&O.overDp)?'#f8dcd6':(!na&&O.flowRel)?'#f8e8cb':'#fff');
+ rCv.setAttribute('fill',na?'#fff':(O.blocked?'#f8dcd6':'#dcefe4'));
+ moveDots('suc',sucOn,.45);
+ moveDots('dis',!na&&O.flowDis,.35);
+ moveDots('rec',!na&&O.flowRec,.38);
+ moveDots('rel',!na&&O.flowRel,.42);
+ txInfo.textContent=na?'资料不足，待确认输入参数':(O.blocked?('关死压力：'+f(O.pShut,0)+' kPag｜排出：'+f(O.pDis,0)+' kPag'):('工作点：'+f(O.qProc,1)+' m³/h｜排出：'+f(O.pDis,0)+' kPag'));
+ txNpsh.textContent=(!na&&O.npsha!==null)?('NPSHa '+f(O.npsha,2)+' m（裕量 '+f(O.npshMargin,2)+' m）'):'NPSHa：—';
+ $('cap').textContent=why(cur,par,O,1)[0];
+}
+function refresh(){
+ O=calc(cur,par,1);
+ var w=why(cur,par,O,1);
+ $('ttl').textContent=O.C.n;
+ $('vb').textContent=VT[O.v]||O.v;
+ $('vb').className='big '+O.v;
+ $('vr').textContent=w[0];
+ $('vf').textContent=w[1];
+ var col={ok:'#1c7348',edge:'#a86100',na:'#4a5d66',fail:'#b92f1a'}[O.v]||'#4a5d66';
+ rSt.setAttribute('stroke',col);txSt.setAttribute('fill',col);txSt.textContent=VT[O.v]||O.v;
+ var tb=$('chk');tb.textContent='';
+ var rl={ok:'通过',edge:'临界',na:'资料不足',fail:'不通过',note:'提醒'};
+ O.ck.forEach(function(r){
+  var tr=document.createElement('tr');
+  r.slice(0,3).forEach(function(v,i){var td=document.createElement('td');if(i)td.className='n';td.textContent=v;tr.appendChild(td)});
+  var td=document.createElement('td'),s=document.createElement('span');s.className='tag '+r[3];s.textContent=rl[r[3]]||r[3];td.appendChild(s);tr.appendChild(td);tb.appendChild(tr);
+ });
+ [].forEach.call($('cases').children,function(b,i){
+  b.setAttribute('aria-pressed',i===cur);
+  var v=i===cur?O.v:calc(i,def(i),1).v,g=b.firstChild;
+  g.className='tag '+v;g.textContent=VT[v]||v;
+ });
+ drawCurve();draw();
+}
+function ctl(){
+ var B=$('ctls');B.textContent='';
+ O.C.c.forEach(function(k){
+  var q=PAR[k],l=document.createElement('label');l.className='ctl';
+  var s=document.createElement('span');s.textContent=q[0];
+  var o=document.createElement('output'),i=document.createElement('input');
+  i.type='range';i.min=q[2];i.max=q[3];i.step=q[4];i.value=par[k];i.id='in_'+k;
+  var dec=q[4]<.1?2:q[4]<1?1:0;
+  var sh=function(){o.textContent=f(par[k],dec)+(q[1]?' '+q[1]:'')};
+  i.oninput=function(){par[k]=+i.value;par._ovr=par._ovr||{};par._ovr[k]=1;sh();refresh()};
+  sh();l.appendChild(s);l.appendChild(o);l.appendChild(i);B.appendChild(l);
+ });
+}
+function go(i){cur=i;par=def(i);t=0;refresh();ctl()}
+CASES.forEach(function(c,i){
+ var b=document.createElement('button');
+ b.appendChild(document.createElement('span'));
+ var s=document.createElement('span');s.textContent=c.n;b.appendChild(s);
+ b.onclick=function(){go(i);setPlay(true)};
+ $('cases').appendChild(b);
+});
+function setPlay(v){play=v;$('pause').textContent=v?'暂停':'继续'}
+$('pause').onclick=function(){setPlay(!play)};
+$('replay').onclick=function(){t=0;setPlay(true);draw()};
+$('reset').onclick=function(){go(cur)};
+function loop(n){var d=Math.min(.05,(n-last)/1000);last=n;if(play){t+=d;draw()}requestAnimationFrame(loop)}
+renderSources();
+window.SIM={calc:calc,def:def,CASES:CASES,why:why,PAR:PAR,D:D,VT:VT,state:function(){return {O:O,par:par}},setPar:function(k,v){if(v===undefined)delete par[k];else par[k]=v;refresh()},go:go,seek:function(x){t=x;setPlay(false);draw()}};
+go(0);
+if(matchMedia('(prefers-reduced-motion:reduce)').matches){t=6;setPlay(false);draw()}
+requestAnimationFrame(function(n){last=n;loop(n)});
+</script>
+</body>
+</html>
