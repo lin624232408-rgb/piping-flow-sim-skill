@@ -34,23 +34,23 @@ main{max-width:1240px;margin:0 auto;padding:22px 16px 50px}main h2{font-size:21p
 main ul{padding-left:20px;margin:0}main li{margin:5px 0}.two{display:grid;grid-template-columns:1fr 1fr;gap:26px}
 @media(max-width:1050px){#app{grid-template-columns:minmax(0,1fr);height:auto}#view{height:72vh;min-height:430px;order:-1}aside{border:0!important;border-top:1px solid var(--line)!important}.two{grid-template-columns:1fr}.cs{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}}
 @media(max-width:700px){#leg,.bar{flex-wrap:nowrap;overflow-x:auto}#leg>*,.bar>*{flex:none}}
-h2:has(+#modes:empty){display:none}
+h2:has(+#modes:empty),h2:has(+#vlvs:empty){display:none}
 </style></head><body>
 <div id="app">
 <aside id="left"><h1>__TITLE__</h1><p class="s">__SUB__</p><div id="gban" class="gban"></div>
-<h2>__CASES_H__</h2><div class="cs" id="cases"></div><h2>__MODES_H__</h2><div class="cs" id="modes"></div>
+<h2>__CASES_H__</h2><div class="cs" id="cases"></div><h2>__MODES_H__</h2><div class="cs" id="modes"></div><h2>阀门开关</h2><div class="cs" id="vlvs"></div>
 <h2>可调参数</h2><div id="ctls"></div><button class="bt" id="reset">恢复默认值</button></aside>
 <section id="view"><canvas id="gl" aria-label="三维场景，拖动旋转"></canvas><div id="lab"></div><div class="bar" id="views"></div>
 <div id="foot"><div id="leg"></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="bt" id="pause">暂停</button><button class="bt" id="replay">重播</button><button class="bt" id="follow" aria-pressed="false">__FOLLOW__</button></div><div id="cap" aria-live="polite"></div></div>
 <div id="tip"></div><div id="load">正在展开三维模型…</div></section>
 <aside id="right"><div class="s" id="ttl"></div><div class="big" id="vb"></div><p id="vr"></p><p id="vf"></p><table><tbody id="chk"></tbody></table>
 <h2 id="lh">点一根管看详情</h2><div id="li" class="s">在三维画面里点管道，或在下方管线表里点一行。</div>
-<h2>显示</h2><label class="chk" id="lbl_fat"><input type="checkbox" id="fat" checked>__FAT__</label><label class="chk" id="lbl_sup"><input type="checkbox" id="sup" checked>支架</label><label class="chk" id="lbl_lbs"><input type="checkbox" id="lbs" checked>标签</label><label class="chk" id="lbl_tk"><input type="checkbox" id="tk" checked>容器/储罐</label>
+<h2>显示</h2><label class="chk" id="lbl_fat"><input type="checkbox" id="fat" checked>__FAT__</label><label class="chk" id="lbl_sup"><input type="checkbox" id="sup" checked>支架</label><label class="chk" id="lbl_lbs"><input type="checkbox" id="lbs" checked>标签</label><label class="chk" id="lbl_tk"><input type="checkbox" id="tk" checked>容器/储罐</label><label class="chk" id="lbl_see"><input type="checkbox" id="see">设备透视</label>
 <p class="s" style="margin-top:10px">拖动旋转，右键或按住 Shift 拖动平移，滚轮缩放，双击管道拉近。</p></aside></div>
 <main>__NOTES__</main>
 <script id="geo" type="text/plain">__GEO__</script>
 <script>
-{const GROUPS=__GROUPS__,TUBES=__TUBES__,R=__ROUTES__,LT=__LINES__,GEO_MODE='__GEO_MODE__';
+{const GROUPS=__GROUPS__,TUBES=__TUBES__,R=__ROUTES__,RRAD_IN=__ROUTE_RADS__,LT=__LINES__,GEO_MODE='__GEO_MODE__',GEO_SCALE=__GEO_SCALE__;
 const $=i=>document.getElementById(i);
 /* ===== 几何可信度横幅 ===== */
 {const gm={
@@ -61,8 +61,8 @@ const $=i=>document.getElementById(i);
 const gb=$('gban');gb.className='gban '+GEO_MODE;const b=document.createElement('b');b.textContent=gm[0];gb.append(b,document.createTextNode(gm[1]))}
 /* ===== 与二维演示相同的计算 ===== */
 __CALC__
-/* ===== 状态：mode<0 看工况 cur；mode>=0 看过流演示。O 是 calc 的结果，t 是播放秒数 ===== */
-let cur=0,mode=-1,par={},O=null,t=0,last=0,play=true,fol=false,sel=null,ACT=new Set();
+/* ===== 状态：mode<0 看工况 cur；mode>=0 看过流演示。O 是 calc 的结果，t 是播放秒数，VLV 是可选交互阀门状态 ===== */
+let cur=0,mode=-1,par={},O=null,t=0,last=0,play=true,fol=false,sel=null,ACT=new Set();const VLV={};
 /* ===== 场景（每个项目一份） ===== */
 __SCENE__
 /* ===== 管线分类（保留管径原文显示，正确解析分数管径） ===== */
@@ -75,7 +75,7 @@ const P3=a=>{const o=[];for(let i=0;i<a.length;i+=3)o.push([a[i],a[i+1],a[i+2]])
 const RT={};for(const k in R)RT[k]=P3(R[k]);
 fixRoutes();
 const cum=p=>{const s=[0];for(let i=1;i<p.length;i++)s.push(s[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1],p[i][2]-p[i-1][2]));return s};
-const CU={};for(const k in RT){RT[k]=RT[k].filter((q,i,a)=>!i||Math.hypot(q[0]-a[i-1][0],q[1]-a[i-1][1],q[2]-a[i-1][2])>.004);CU[k]=cum(RT[k])}
+const CU={},RRAD={};for(const k in RT){const raw=RT[k],rr=Array.isArray(RRAD_IN[k])&&RRAD_IN[k].length===raw.length?RRAD_IN[k]:null;const np=[],nr=[];for(let i=0;i<raw.length;i++){const q=raw[i];if(!np.length||Math.hypot(q[0]-np[np.length-1][0],q[1]-np[np.length-1][1],q[2]-np[np.length-1][2])>.004){np.push(q);if(rr)nr.push(rr[i])}}RT[k]=np;if(rr&&nr.length===np.length)RRAD[k]=nr;CU[k]=cum(RT[k])}
 const len=k=>CU[k]?CU[k][CU[k].length-1]:0;
 function atP(p,c,s){s=Math.max(0,Math.min(c[c.length-1],s));let i=1;while(i<c.length-1&&c[i]<s)i++;const u=(s-c[i-1])/(c[i]-c[i-1]||1);return[0,1,2].map(j=>p[i-1][j]+(p[i][j]-p[i-1][j])*u)}
 function at(k,s){return atP(RT[k],CU[k],s)}
@@ -95,6 +95,7 @@ const DMAX=Math.max(VW.all[4]*2.5,BSPAN*3.2,40);
 /* 按实际场景按需隐藏无意义开关 */
 if(!Object.keys(FATR).length)$('lbl_fat').style.display='none';
 if(!TANKS.length)$('lbl_tk').style.display='none';
+if(!SEE.length)$('lbl_see').style.display='none';
 if(!Object.keys(RT).length)$('follow').style.display='none';
 /* ===== WebGL ===== */
 const cv=$('gl'),gl=cv.getContext('webgl2',{antialias:true,alpha:false});let ready=false;
@@ -106,7 +107,7 @@ const pt=pg('layout(location=0)in vec3 a;layout(location=1)in vec3 b;layout(loca
 void main(){vec3 k=c.rgb;float a=c.a;if(f.x>.5){if(t>f.z||t<g.w)discard;float mx=smoothstep(f.w,f.w+.02,t)*step(t,g.y);float side=smoothstep(-1.,1.,(f.w+3.-t)*-1.);vec3 q=mix(k,d,mx*(.55+.45*side));float ph=fract((t-g.x)/g.z);float st=smoothstep(0.,.12,ph)*(1.-smoothstep(.42,.55,ph));q=mix(q*.82,min(q*1.12+vec3(.28),vec3(1.)),st);vec3 nn=normalize(n);q*=.8+.25*nn.z;o=vec4(mix(q,vec3(.85,.12,.05),hot),1.);return;}
 o=vec4(lit(k,n,normalize(e-w)),a);if(a<.9){float r=1.-abs(dot(normalize(n),normalize(e-w)));o.a=a+.5*r*r;}}`);
 const buf=(d,t=gl.ARRAY_BUFFER)=>{const b=gl.createBuffer();gl.bindBuffer(t,b);gl.bufferData(t,d,gl.STATIC_DRAW);return b};
-function tube(paths,rad,ns,skipCaps){const v=[],ix=[];for(const it of paths){const p=it.p,r=it.r||rad,c=it.c||cum(p);let up=null,base=v.length/7;for(let i=0;i<p.length;i++){const a=p[Math.max(0,i-1)],b=p[Math.min(p.length-1,i+1)];let d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],l=Math.hypot(...d)||1;d=d.map(z=>z/l);if(!up){up=Math.abs(d[2])>.9?[1,0,0]:[0,0,1]}let k=up[0]*d[0]+up[1]*d[1]+up[2]*d[2];let u=[up[0]-d[0]*k,up[1]-d[1]*k,up[2]-d[2]*k];l=Math.hypot(...u);if(l<.05){u=Math.abs(d[2])>.9?[1,0,0]:[0,0,1];k=u[0]*d[0]+u[1]*d[1]+u[2]*d[2];u=[u[0]-d[0]*k,u[1]-d[1]*k,u[2]-d[2]*k];l=Math.hypot(...u)}u=u.map(z=>z/l);up=u;const w=[d[1]*u[2]-d[2]*u[1],d[2]*u[0]-d[0]*u[2],d[0]*u[1]-d[1]*u[0]];for(let j=0;j<ns;j++){const t=j/ns*6.28319,q=Math.cos(t),s=Math.sin(t),n=[0,1,2].map(m=>u[m]*q+w[m]*s);v.push(p[i][0]+n[0]*r,p[i][1]+n[1]*r,p[i][2]+n[2]*r,n[0],n[1],n[2],c[i])}if(i)for(let j=0;j<ns;j++){const A=base+(i-1)*ns+j,B=base+(i-1)*ns+(j+1)%ns;ix.push(A,B,A+ns,B,B+ns,A+ns)}}}
+function tube(paths,rad,ns,skipCaps){const v=[],ix=[];for(const it of paths){const p=it.p,ra=Array.isArray(it.r)?it.r:null,r0=ra?rad:(it.r||rad),c=it.c||cum(p);let up=null,base=v.length/7;for(let i=0;i<p.length;i++){const ri=ra?(ra[i]>0?ra[i]:r0):r0;const a=p[Math.max(0,i-1)],b=p[Math.min(p.length-1,i+1)];let d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],l=Math.hypot(...d)||1;d=d.map(z=>z/l);if(!up){up=Math.abs(d[2])>.9?[1,0,0]:[0,0,1]}let k=up[0]*d[0]+up[1]*d[1]+up[2]*d[2];let u=[up[0]-d[0]*k,up[1]-d[1]*k,up[2]-d[2]*k];l=Math.hypot(...u);if(l<.05){u=Math.abs(d[2])>.9?[1,0,0]:[0,0,1];k=u[0]*d[0]+u[1]*d[1]+u[2]*d[2];u=[u[0]-d[0]*k,u[1]-d[1]*k,u[2]-d[2]*k];l=Math.hypot(...u)}u=u.map(z=>z/l);up=u;const w=[d[1]*u[2]-d[2]*u[1],d[2]*u[0]-d[0]*u[2],d[0]*u[1]-d[1]*u[0]];for(let j=0;j<ns;j++){const t=j/ns*6.28319,q=Math.cos(t),s=Math.sin(t),n=[0,1,2].map(m=>u[m]*q+w[m]*s);v.push(p[i][0]+n[0]*ri,p[i][1]+n[1]*ri,p[i][2]+n[2]*ri,n[0],n[1],n[2],c[i])}if(i)for(let j=0;j<ns;j++){const A=base+(i-1)*ns+j,B=base+(i-1)*ns+(j+1)%ns;ix.push(A,B,A+ns,B,B+ns,A+ns)}}}
  const o=gl.createVertexArray();gl.bindVertexArray(o);buf(new Float32Array(v));gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,28,12);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,1,gl.FLOAT,false,28,24);buf(new Uint32Array(ix),gl.ELEMENT_ARRAY_BUFFER);gl.bindVertexArray(null);return{o,n:ix.length}}
 const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255),mix=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k);
 const MS=[],TV={},CORE={};
@@ -115,7 +116,7 @@ async function load(){const s=$('geo').textContent.trim();let ab=new ArrayBuffer
  for(const[g,nv,nt]of GROUPS){const v=new Int16Array(ab,o,nv*3);o+=nv*6+(nv%2?2:0);const t=new Uint16Array(ab,o,nt);o+=nt*2+(nt%2?2:0);const va=gl.createVertexArray();gl.bindVertexArray(va);buf(v);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.SHORT,false,0,0);buf(t,gl.ELEMENT_ARRAY_BUFFER);gl.bindVertexArray(null);MS.push({g,l:g.startsWith('L:')?g.slice(2):null,o:va,n:nt})}
  if(!MS.some(m=>m.g==='SUP'))$('lbl_sup').style.display='none';
  const by={};segs.forEach(x=>(by[x.l]=by[x.l]||[]).push(x));for(const k in by)TV[k]=tube(by[k],0,16);
- for(const k in RT){CORE[k]=tube([{p:RT[k],c:CU[k],r:rad(k)}],0,10)}
+ for(const k in RT){const cr=RRAD[k]&&RRAD[k].length===RT[k].length?RRAD[k]:rad(k);CORE[k]=tube([{p:RT[k],c:CU[k],r:cr}],rad(k),10)}
  for(const k in FATR)HAL[k]=tube([{p:RT[k].slice(0,-1),r:(segs.find(g=>g.l==FATR[k])||{r:.0167}).r}],0,12);
  WAT=cyl(1,24);GR=quad();ready=true;$('load').style.display='none'}
 const HAL={},TKG=new Set(TANKS.map(q=>q.g));let WAT,GR;
@@ -141,7 +142,7 @@ const vis=l=>L[l]&&(!hid.has(L[l].fn)||ACT.has(l)||sel==l);
 function draw(){const st=S0();gl.viewport(0,0,cv.width,cv.height);gl.clearColor(.873,.905,.918,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);mats();
  gl.useProgram(pm.p);gl.uniformMatrix4fv(pm.u.M,false,M);gl.uniform3fv(pm.u.e,E3);
  const g0=(z)=>{const m=M.slice();for(let i=0;i<4;i++)m[12+i]+=M[8+i]*z;return m};
- gl.uniformMatrix4fv(pm.u.M,false,g0(GZ));gl.uniform1f(pm.u.k,1);drawM(GR,E3[2]>GZ?[.86,.875,.87]:[.8,.82,.82],1);gl.uniformMatrix4fv(pm.u.M,false,M);gl.uniform1f(pm.u.k,.001);
+ gl.uniformMatrix4fv(pm.u.M,false,g0(GZ));gl.uniform1f(pm.u.k,1);drawM(GR,E3[2]>GZ?[.86,.875,.87]:[.8,.82,.82],1);gl.uniformMatrix4fv(pm.u.M,false,M);gl.uniform1f(pm.u.k,GEO_SCALE);
  for(const m of MS){if(m.l){if(!vis(m.l))continue;drawM(m,mix(lcol(m.l),[.25,.3,.33],.12),1);continue}if(m.g=='SUP'&&!$('sup').checked)continue;if(TKG.has(m.g)||SEE.includes(m.g))continue;let c=hex(EC[m.g]||'#8f9a9e');if(st.blink[m.g]&&Math.sin(t*6)>0)c=hex(st.blink[m.g]);drawM(m,c,1)}
  gl.useProgram(pt.p);gl.uniformMatrix4fv(pt.u.M,false,M);gl.uniform3fv(pt.u.e,E3);gl.uniform1f(pt.u.x,0);gl.uniform1f(pt.u.hot,0);gl.uniform4f(pt.u.f,0,0,0,0);
  const tb=(v,c,a)=>{gl.uniform4f(pt.u.c,c[0],c[1],c[2],a);gl.bindVertexArray(v.o);gl.drawElements(gl.TRIANGLES,v.n,gl.UNSIGNED_INT,0)};
@@ -155,10 +156,10 @@ function draw(){const st=S0();gl.viewport(0,0,cv.width,cv.height);gl.clearColor(
  /* 仅 FATR 小管由 HAL 单独绘制半透明管壁；其他激活管（包括主管）一律保留半透明管壁 */
  gl.uniform1f(pt.u.x,0);for(const l in TV)if(vis(l)&&ACT.has(l)&&!FATL.has(l))tb(TV[l],lcol(l),.24);
  Object.keys(FATR).forEach(k=>{const l=FATR[k];if(!vis(l)||!HAL[k])return;gl.uniform1f(pt.u.x,fat?.04:.001);tb(HAL[k],lcol(l),ACT.has(l)?.22:.35)});
- gl.useProgram(pm.p);gl.uniformMatrix4fv(pm.u.M,false,M);gl.uniform1f(pm.u.k,.001);
- for(const m of MS)if(SEE.includes(m.g)){const fA=st.see.includes(m.g);gl.depthMask(!fA);drawM(m,hex(EC[m.g]||'#8f9a9e'),fA?.42:1);gl.depthMask(false)}
+ gl.useProgram(pm.p);gl.uniformMatrix4fv(pm.u.M,false,M);gl.uniform1f(pm.u.k,GEO_SCALE);
+ for(const m of MS)if(SEE.includes(m.g)){const fA=$('see').checked||st.see.includes(m.g);gl.depthMask(!fA);drawM(m,hex(EC[m.g]||'#8f9a9e'),fA?.42:1);gl.depthMask(false)}
  if(TANKS.length&&$('tk').checked){for(const q of TANKS){const m=M.slice(),c=q.c;for(let i=0;i<4;i++){m[12+i]+=M[i]*c[0]+M[4+i]*c[1]+M[8+i]*q.z;m[i]*=q.r;m[4+i]*=q.r;m[8+i]*=q.h}gl.uniformMatrix4fv(pm.u.M,false,m);gl.uniform1f(pm.u.k,1);const mf=st.full.includes(q.g);drawM(WAT,mf?[.56,.72,.55]:hex('#8fc0de'),.3)}
-  gl.uniformMatrix4fv(pm.u.M,false,M);gl.uniform1f(pm.u.k,.001);for(const m of MS)if(TKG.has(m.g))drawM(m,hex(EC[m.g]||'#8f9a9e'),.3)}
+  gl.uniformMatrix4fv(pm.u.M,false,M);gl.uniform1f(pm.u.k,GEO_SCALE);for(const m of MS)if(TKG.has(m.g))drawM(m,hex(EC[m.g]||'#8f9a9e'),.3)}
  gl.depthMask(true);gl.disable(gl.BLEND);labels(st);$('cap').textContent=phase()}
 /* ===== 标签 ===== */
 const pool=[];let TOP=46,BOT=90;setInterval(()=>{TOP=$('views').offsetHeight+12;BOT=$('foot').offsetHeight+12},400);
@@ -193,10 +194,13 @@ function act(){ACT=new Set();const ks=mode>=0?MODES[mode].w:S0().f.map(x=>x.k);k
 function refresh(){drawErr=null;try{if(mode>=0){const m=MODES[mode];$('ttl').textContent=m.n;$('vb').textContent='流程演示';$('vb').className='big demo';$('vr').textContent=m.t;$('vf').textContent=m.u;$('chk').textContent=''}
  else{O=calc(cur,par,STN);onCalc();const w=why(cur,par,O,STN);$('ttl').textContent=O.C.n;$('vb').textContent=VT[O.v]||O.v;$('vb').className='big '+O.v;$('vr').textContent=w[0];$('vf').textContent=w[1];$('chk').textContent='';O.ck.forEach(r=>{const tr=$('chk').insertRow();const a=tr.insertCell();a.textContent=r[0];const s=document.createElement('div');s.className='s n';s.textContent=r[1]+'，要求 '+r[2];a.appendChild(s);const g=document.createElement('span');g.className='tag '+r[3];g.textContent={ok:'通过',edge:'临界',na:'资料不足',fail:'不通过',note:'提醒'}[r[3]]||r[3];tr.insertCell().appendChild(g)})}
  [...$('cases').children].forEach((b,i)=>{const on=mode<0&&i==cur,v=on?O.v:calc(i,def(i),STN).v;b.setAttribute('aria-pressed',on);b.firstChild.className='tag '+v;b.firstChild.textContent=VT[v]||v});[...$('modes').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==mode));act();if(sel)info(sel)}catch(e){showErr(e)}}
-function ctl(){const B=$('ctls');B.textContent='';if(mode>=0){B.textContent='流程演示没有可调参数。';B.className='s';return}if(!O)return;B.className='';O.C.c.forEach(k=>{const q=PAR[k],l=document.createElement('label');l.className='ctl';const s=document.createElement('span');s.textContent=q[0];const o=document.createElement('output'),i=document.createElement('input');i.type='range';i.min=q[2];i.max=q[3];i.step=q[4];ctlFix(k,i);i.value=par[k];i.id='in_'+k;const dec=q[4]<.1?2:q[4]<1?1:0,sh=()=>{o.textContent=f(par[k],dec)+(q[1]?' '+q[1]:'')};i.oninput=()=>{par[k]=+i.value;par._ovr=par._ovr||{};par._ovr[k]=1;sh();refresh()};sh();l.append(s,o,i);B.appendChild(l)})}
-function go(i,q){mode=-1;cur=i;par=def(i);t=0;refresh();ctl();fly(V0[i]||'all',q)}function goM(i,q){mode=i;t=0;refresh();ctl();fly(MODES[i].v||'all',q)}
+function ctl(){const B=$('ctls');B.textContent='';if(mode>=0){B.textContent='流程演示没有可调参数。';B.className='s';return}if(!O)return;B.className='';O.C.c.forEach(k=>{const q=PAR[k],l=document.createElement('label');l.className='ctl';const s=document.createElement('span');s.textContent=q[0];const o=document.createElement('output'),i=document.createElement('input');i.type='range';i.min=q[2];i.max=q[3];i.step=q[4];ctlFix(k,i);i.value=par[k];i.id='in_'+k;const dec=q[4]<.1?2:q[4]<1?1:0,sh=()=>{o.textContent=f(par[k],dec)+(q[1]?' '+q[1]:'')};i.oninput=()=>{par[k]=+i.value;par._ovr=par._ovr||{};par._ovr[k]=1;VLV_DEF.forEach(v=>{if(v.key===k)VLV[v.id]=!!par[k]});syncVlvs();sh();refresh()};sh();l.append(s,o,i);B.appendChild(l)})}
+const VLV_DEF=typeof VALVES!=='undefined'&&Array.isArray(VALVES)?VALVES:[];
+function syncVlvs(){[...$('vlvs').children].forEach((b,i)=>{const v=VLV_DEF[i],on=!!VLV[v.id];b.setAttribute('aria-pressed',on);b.firstChild.className='tag '+(on?'ok':'fail');b.firstChild.textContent=on?'开':'关'})}
+function setValve(id,open){const v=VLV_DEF.find(x=>x.id===id);if(!v)return;VLV[id]=!!open;if(v.key){par[v.key]=VLV[id]?1:0;par._ovr=par._ovr||{};par._ovr[v.key]=1;const el=$('in_'+v.key);if(el&&PAR[v.key]){el.value=par[v.key];const q=PAR[v.key],dec=q[4]<.1?2:q[4]<1?1:0;el.previousSibling.textContent=f(par[v.key],dec)+(q[1]?' '+q[1]:'')}}syncVlvs();refresh()}
+function go(i,q){mode=-1;cur=i;par=def(i);VLV_DEF.forEach(v=>{VLV[v.id]=v.key&&par[v.key]!=null?!!par[v.key]:v.open!==false});syncVlvs();t=0;refresh();ctl();fly(V0[i]||'all',q)}function goM(i,q){mode=i;VLV_DEF.forEach(v=>{VLV[v.id]=v.open!==false});syncVlvs();t=0;refresh();ctl();fly(MODES[i].v||'all',q)}
 const mk=(p,n,tag,cb)=>{const b=document.createElement('button');if(tag){const g=document.createElement('span');b.appendChild(g)}const s=document.createElement('span');s.textContent=n;b.appendChild(s);b.onclick=()=>{cb();pl(true)};$(p).appendChild(b);return b};
-CASES.forEach((c,i)=>mk('cases',c.n,1,()=>go(i)));MODES.forEach((c,i)=>mk('modes',c.n,0,()=>goM(i)));
+CASES.forEach((c,i)=>mk('cases',c.n,1,()=>go(i)));MODES.forEach((c,i)=>mk('modes',c.n,0,()=>goM(i)));VLV_DEF.forEach(v=>mk('vlvs',v.label||v.id,1,()=>setValve(v.id,!VLV[v.id])));syncVlvs();
 for(const k in VW){const b=mk('views',VW[k][0],0,()=>fly(k));b.className='bt'}
 for(const k in FN){const b=document.createElement('button');b.className='bt';b.setAttribute('aria-pressed',!hid.has(k));b.style.cssText='background:#fff;color:#14252c;border-color:#9fb0b7';const i=document.createElement('i');i.style.background=FN[k][1];b.append(i,FN[k][0]);b.onclick=()=>{hid.has(k)?hid.delete(k):hid.add(k);b.setAttribute('aria-pressed',!hid.has(k))};$('leg').appendChild(b)}
 const pl=v=>{play=v;$('pause').textContent=v?'暂停':'继续'};$('pause').onclick=()=>pl(!play);$('replay').onclick=()=>{drawErr=null;t=0;pl(true)};$('reset').onclick=()=>mode>=0?goM(mode):go(cur);
@@ -234,6 +238,6 @@ cv.addEventListener('wheel',e=>{e.preventDefault();anim=null;cam.d=Math.max(1.2,
 try{go(0,true)}catch(e){showErr(e)}fly('all',true);setTimeout(()=>{load().then(()=>{fly(START)}).catch(e=>{$('load').textContent='三维模型没有展开成功：'+e.message;console.error(e)})},30);
 if(matchMedia('(prefers-reduced-motion:reduce)').matches){t=12;pl(false)}
 requestAnimationFrame(n=>{last=n;loop(n)});
-window.V3={go,goM,fly:(k)=>fly(k,true),seek:x=>{drawErr=null;t=x;pl(false)},play:pl,cam,pick,info,find,geoMode:GEO_MODE,zBounds:[ZMIN,ZMAX],dMax:DMAX,st:()=>({mode,cur,v:O&&O.v,act:[...ACT],flows:drawErr?[]:S0().f.map(x=>[x.k,+x.front.toFixed(1),x.mf]),ready,err:drawErr?String(drawErr.message||drawErr):null,t}),onR,len,L,setPar:(k,v)=>{drawErr=null;par[k]=v;par._ovr=par._ovr||{};par._ovr[k]=1;const el=$('in_'+k);if(el){el.value=v;const q=PAR[k],dec=q[4]<.1?2:q[4]<1?1:0;el.previousSibling.textContent=f(v,dec)+(q[1]?' '+q[1]:'')}refresh()},RT}
+window.V3={go,goM,fly:(k)=>fly(k,true),seek:x=>{drawErr=null;t=x;pl(false)},play:pl,cam,pick,info,find,views:Object.keys(VW),geoMode:GEO_MODE,geoScale:GEO_SCALE,routeRads:RRAD,valves:VLV,setValve,setSee:v=>{$('see').checked=!!v},zBounds:[ZMIN,ZMAX],dMax:DMAX,st:()=>({mode,cur,v:O&&O.v,act:[...ACT],flows:drawErr?[]:S0().f.map(x=>[x.k,+x.front.toFixed(1),x.mf]),ready,err:drawErr?String(drawErr.message||drawErr):null,t}),onR,len,L,setPar:(k,v)=>{drawErr=null;par[k]=v;par._ovr=par._ovr||{};par._ovr[k]=1;VLV_DEF.forEach(vl=>{if(vl.key===k)VLV[vl.id]=!!par[k]});syncVlvs();const el=$('in_'+k);if(el){el.value=v;const q=PAR[k],dec=q[4]<.1?2:q[4]<1?1:0;el.previousSibling.textContent=f(v,dec)+(q[1]?' '+q[1]:'')}refresh()},RT}
 }}
 </script></body></html>
