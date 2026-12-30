@@ -110,7 +110,13 @@ Each `dump[]` entry writes to `work\geo\<id>\*.bin` atomically and records `work
 - **Imperial**: `2"-L-102|Pipe-1`, `1-1/2"-L-101|90 Degree Elbow-2`, `2IN-L-102|Pipe-1`
 - **Metric**: `DN50-P-101|Pipe-1`, `DN 150-P-102|Pipe-3`, `50MM-P-103|Pipe-1`
 
-`build3d.ps1` and `iso_check.ps1` print the **size recognition rate** and sample **unrecognized non-support items**. Unrecognized pipe items are never silently dumped into pipe supports (`SUP`); only items matching support keywords (`Support`, `Hanger`, `Shoe`, `Guide`, `Clamp`, `U-Bolt`, `Spring`, `Trunnion`, `Anchor`, `SUP`) go into `SUP`.
+`build3d.ps1` and `iso_check.ps1` print the **size recognition rate** and sample **unrecognized non-support items**. Unrecognized pipe items are never silently dumped into pipe supports (`SUP`); only items matching support keywords (`Support`, `Hanger`, `Shoe`, `Guide`, `Clamp`, `U-Bolt`, `Spring`, `Trunnion`, `Anchor`, `DummyLeg`, `SUP`) or explicit support component kinds (`|DummyLeg`, `|Trunnion`, `|PipeSupport`, etc.) go into `SUP`.
+
+### S3D Dead-End Dummy-Leg Handling (Warn by Default, Opt-In Prune)
+
+In S3D models, elbow/riser/tee trunnion dummy legs are sometimes modeled as short straight pipes (`≤ 3.5 m`) attached at one end to a larger main pipe/elbow/tee. Because a pure geometric heuristic can also match real vents, drains, sample stubs, or spare blind ends:
+- **Default (`prune_dummy_legs: false`)**: `build3d.ps1` runs `[NET]::PruneDummyLegs` in **dry-run** mode and prints `WARN dummy_leg_candidates` without deleting anything from `NET.C`. `dummy_leg_min_nps` (default `2.5`) excludes `≤ 2.5"` instrument/vent/drain stubs from being flagged as dummy legs and ignores `≤ 2.5"` bosses welded onto a larger dummy leg (lower `dummy_leg_min_nps` to `1.5` if your project models 2" dummy legs).
+- **Opt-in (`"prune_dummy_legs": true` in `job.json`)**: after reviewing the candidate list, enable pruning to move those dummy legs from `NET.C` into grey supports (`SUP`). Optionally tune `dummy_leg_max_len` (default `3.5`), `dummy_leg_min_nps` (default `2.5`), and whitelist real process stubs via `dummy_leg_keep_regex`.
 
 ---
 
@@ -124,7 +130,7 @@ Compares ISO PDF E/N/EL callouts and BOM lengths against `.bin` centrelines and 
 
 ---
 
-## Step 6 — Build Routes, Meshes & Pack
+## Step 6 — Build Routes, Envelope Audit, Meshes & Pack
 
 ```powershell
 & "$skill\scripts\build3d.ps1" -Job job.json -RoutesOnly
@@ -132,4 +138,31 @@ Compares ISO PDF E/N/EL callouts and BOM lengths against `.bin` centrelines and 
 & "$skill\scripts\pack.ps1" -Job job.json
 ```
 
-Set `"geometry_mode": "model"` in `job.json`. `build3d.ps1` rejects coordinates beyond `±32.767 m` from `origin` by default (adjust `origin` or pass `-AllowClip` explicitly). Use `-RoutesOnly -Free '^P-101$'` to inspect open ends while defining `routes[]`. Verify printed valve/instrument `tags` against the P&ID before packing.
+Set `"geometry_mode": "model"` in `job.json`.
+
+### L3 Routing & Geometry Guardrails
+
+1. **Never approximate existing model lines**: do not hand-draw straight shortcuts in `scene.js` `fixRoutes()` to bridge missing links in an `.nwd` model. Fix the real cause (`link_gap`, missing `dump[]` branch, `from`/`to` coordinates, or mark the branch `na`). Reserve `fixRoutes()` strictly for genuinely unmodeled equipment interiors (such as internal dip-pipes inside a tank).
+2. **Orthogonal splicing across 90° angle valves (e.g., PSV)**: `routes[].join` uses `[NET]::Join()`, preserving per-vertex true S3D OD and true port axes (`Comp.pax` / pipe axis, including shallow-sloped pipes) and automatically inserting an orthogonal valve-center corner (`auto_ortho: true` by default, up to `5 m` gap; coaxial inline bridges allow up to `15 m` gap with `≤ 20 mm` transverse offset; override any splice explicitly with `"via": [x,y,z]` or `"vias": [[...], null, [...]]`). When `auto_ortho` is enabled and a gap `> 0.02 m` fails these checks, `NET.Join` fails fast (`JOIN FAILED`) instead of silently drawing a diagonal shortcut.
+3. **Per-vertex dynamic flow-core radius (`0.78 × S3D OD`)**: `build3d.ps1` exports `work\out3d\route_rads.json` (`core_radius_factor`, default `0.78`), which `engine3d.html` uses per vertex so flow cores taper accurately across reducers, spec breaks, and angle-valve inlets/outlets (`rad(k)` remains the fallback when `route_rads.json` is absent).
+4. **Pre-pack `0.15 m` route envelope audit gate**: `pack.ps1` runs `scripts\AUDIT.cs` before writing the L3 HTML, requiring `route_rads.json` (rejecting missing/mismatched radii), sampling every `0.15 m` (`audit_step`) against pipe tubes and fitting boxes (including transverse flow-core radius), and aborting if any route protrudes beyond `min(audit_max_excess, max(0.008 m, 0.25 × OD))` (capped at `0.04 m` for large pipes and automatically tightened down to `8 mm` on small-bore pipes; optionally set `audit_rel_od`, e.g., `0.15`, for large insulated lines, `audit_mode: "warn"`, or `-SkipAudit` for diagnostic inspection).
+5. **Large-span (`> 65 m`) 2 mm quantization & flyer filter**:
+   - `BLD.cs` filters NaN/Inf and extreme flyer triangles (`flyer_max_coord: 120`, `flyer_max_edge: 40`, configurable; dropped counts are always printed).
+   - For standard spans (`≤ 65 m`), meshes use `0.001 m` (1 mm, `±32.767 m`). For large-span models (`MaxSpan > 65 m`, or explicit `"mesh_scale": 0.002`), `BLD.Bin()` switches to `0.002 m` (2 mm, `±65.534 m`) and writes `work\out3d\geo_meta.json`, which `pack.ps1` injects into `engine3d.html` as `GEO_SCALE`.
+   - Any coordinate still exceeding `±32767 × scale` is **rejected after `Bin()`** by default (removes all stale mesh files `geo.b64`/`groups.json`/`geo_meta.json`/`tubes.json`/`fittings.json` so `pack.ps1` cannot produce a meshless L3 page; adjust `origin`, raise `mesh_scale`, or pass `-AllowClip` explicitly).
+6. **L3 Completeness Checklist** (project-level `routes[]` & `scene.js` authoring):
+   - Start and end routes on real **equipment nozzles/flanges** (`NET.Route` gives a 5 mm preference to `Flange`/`Nozzle`; inspect open ends with `-RoutesOnly -Free '^<LINE>$'`).
+   - Verify **all active nozzles** of multi-unit / parallel equipment, **symmetric dual headers**, **post-valve orifice / reducer / spec-break spools** (`IsInlineWafer` automatically widens wafer gaps to ≥35 mm), and **parallel branches** (e.g., relief/flare headers or bypasses).
+   - Verify printed valve/instrument `tags` against the P&ID before packing.
+   - Use generic `VALVES` in `scene.js` for interactive valve open/close switches and `SEE` groups (plus the right-panel `设备透视` checkbox) for equipment housing cutaways (e.g., filters, gas turbines, air coolers, skids) without hardcoding equipment types in the engine.
+
+### Step 7 — Optional Headless Edge CDP Visual Review (`1440×900`)
+
+Before final delivery, define close-up viewpoints in `scene.js` `VW` (equipment flanges, PSV/angle valves, bypasses, multi-unit headers) and run:
+
+```powershell
+& "$skill\scripts\snap_verify.ps1" -Html "<path\to\page3d.html>" -Optional
+```
+
+- Launches headless Edge/Chrome at `1440×900`, verifies `V3.st().ready === true` and `V3.st().err === null`, captures PNGs for every view in `VW` (or `-Views 'all,flange,psv,bypass'`), and writes `snap_verify\report.json`.
+- If Edge/Chrome is not installed (e.g., minimal CI/remote shell), `-Optional` exits `0` with `skipped: true`; fall back to manual `window.V3` inspection and note it in the report.
