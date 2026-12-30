@@ -6,16 +6,18 @@ const FN={main:['主流程','#c2562b'],relief:['泄放支路','#d5432a'],min:['�
 const I={/* '管线号':['main','起点 → 终点','P&ID 尾号'] */};
 /* ----- 不判定成败的过流演示；w 是路线名，v 是视角名 ----- */
 const MODES=[];
-/* ----- 设备：EC 按 equip 的 group 给颜色；TANKS 半透明带水位；SEE 需要时变透明 ----- */
+/* ----- 设备：EC 按 equip 的 group 给颜色；TANKS 半透明带水位；SEE 需要时变透明（也可通过右栏“设备透视”勾选切半透明，适用于任意外壳如过滤器/燃机/空冷器/撬体） ----- */
 const EC={SUP:'#a7b1b5',EQ:'#6d8794'};
 const TANKS=[/* {g:'TKA',c:[x,y],r:半径,z:底标高,h:水深} */],SEE=[],GROUND=[-30,-30,30,30],GZ=-.06;
+/* ----- 可选交互阀门开关（空数组时自动隐藏左侧栏；S0() 可读取 VLV[id] 控制支路开关） ----- */
+const VALVES=[/* {id:'XV-101',label:'XV-101 进料阀',open:true,key:'xv101'} */];
 /* ----- 视角：[按钮名, 目标点, 方位角, 俯角, 距离]，all 必须有；V0 是每个工况的默认视角 ----- */
 const VW={all:['全景',[0,0,1.5],-2.15,.62,47]};
 const START='all',T_ON=2,V0=CASES.map(()=>'all');
 /* ----- 路线 ----- */
 const FATR={/* 路线:'管线号'，允许加粗显示的小管 */},FLOWC={w:'#2b86c9',r:'#d5432a'},MIX=[.62,.74,.05];
-const rad=k=>.06;              /* 流动芯半径，要比管内径小 */
-function fixRoutes(){}         /* RT.x.push([x,y,z])：补模型里没有的接头段、拼接两段路线 */
+const rad=k=>.06;              /* 流动芯回退半径（L3 模型优先使用 route_rads.json 逐顶点 0.78×S3D 管径） */
+function fixRoutes(){}         /* 仅限 L1/L2 或模型确实未建的容器内部插管；L3 严禁对模型已有管线手写近似连线 */
 function marks(){}             /* 用 near() 算阀门、注入点的里程 */
 /* ----- 动画：按 O.v 与支路状态驱动，失败或资料不足时停止对应流动 ----- */
 function onCalc(){}
