@@ -278,5 +278,7 @@ if($raw.Length -gt 0){
 $b64=if($gzMs.Length -gt 0){[Convert]::ToBase64String($gzMs.ToArray())}else{''}
 [IO.File]::WriteAllText("$o\groups.json",'['+($gJson -join ',')+']',$U8)
 [IO.File]::WriteAllText("$o\geo.b64",$b64,$U8)
+[IO.File]::WriteAllText("$o\geo_meta.json",'{"scale":0.001,"source":"csv"}',$U8)
+foreach($stale in @("$o\fittings.json","$o\route_rads.json")){if(Test-Path -LiteralPath $stale){Remove-Item -LiteralPath $stale -Force}}
 
 "CSV import OK: lines=$($lineMeta.Count) segments=$($tubes.Count) routes=$($RT.Count) equip=$eqCount size_recognized=$recognized/$($lineRows.Count) (100%)"

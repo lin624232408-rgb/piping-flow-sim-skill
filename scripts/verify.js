@@ -680,6 +680,321 @@ function testNegativeGuards(tmpBase) {
   assert(/WARNING \(-AllowClip\)/.test(bldOk), `build3d.ps1 -AllowClip should succeed with warning (got: ${bldOk})`);
 }
 
+function testV120L3Upgrades(tmpBase) {
+  // 1. NET.Join orthogonal corner + multi-splice vias + CoreRadii + PruneDummyLegs (dryRun vs opt-in vs keepRx)
+  const netOut = execFileSync(
+    'powershell',
+    [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+      `Add-Type -Path '${path.join(ROOT, 'scripts', 'NET.cs')}' -ReferencedAssemblies System.Core; ` +
+      `$r1=New-Object Rt; $r1.p.Add((New-Object V 0,0,0)); $r1.p.Add((New-Object V 0,0,2)); $r1.od.Add(0.1683); $r1.od.Add(0.1683); $r1.lines.Add('L1'); ` +
+      `$r2=New-Object Rt; $r2.p.Add((New-Object V 0.4,0,2.4)); $r2.p.Add((New-Object V 3.0,0,2.4)); $r2.od.Add(0.2191); $r2.od.Add(0.2191); $r2.lines.Add('L2'); ` +
+      `$parts=New-Object 'System.Collections.Generic.List[Rt]'; $parts.Add($r1); $parts.Add($r2); ` +
+      `$j=[NET]::Join($parts,$null,$true); ` +
+      `$cr=[NET]::CoreRadii($j,0.78); ` +
+      `$r3=New-Object Rt; $r3.p.Add((New-Object V 3.5,0.5,2.4)); $r3.p.Add((New-Object V 3.5,2.0,2.4)); $r3.od.Add(0.2191); $r3.od.Add(0.2191); $r3.lines.Add('L3'); ` +
+      `$parts3=New-Object 'System.Collections.Generic.List[Rt]'; $parts3.Add($r1); $parts3.Add($r2); $parts3.Add($r3); ` +
+      `$vias=New-Object 'System.Collections.Generic.List[double[]]'; $vias.Add([double[]]@(0,0,2.4)); $vias.Add([double[]]@(3.5,0,2.4)); ` +
+      `$j3=[NET]::Join($parts3,$vias,$true); ` +
+      `$rBad=New-Object Rt; $rBad.p.Add((New-Object V 0,0,0)); $rBad.p.Add((New-Object V 1,0,0)); $rBad.od.Add(0.1683); $rBad.od.Add(0.1683); ` +
+      `$rBad2=New-Object Rt; $rBad2.p.Add((New-Object V 2,1,0)); $rBad2.p.Add((New-Object V 3,1,0)); $rBad2.od.Add(0.1683); $rBad2.od.Add(0.1683); ` +
+      `$pBad=New-Object 'System.Collections.Generic.List[Rt]'; $pBad.Add($rBad); $pBad.Add($rBad2); ` +
+      `$jBad=[NET]::Join($pBad,$null,$true); ` +
+      `$rCoax=New-Object Rt; $rCoax.p.Add((New-Object V 1.3,0,0)); $rCoax.p.Add((New-Object V 3,0,0)); $rCoax.od.Add(0.1683); $rCoax.od.Add(0.1683); ` +
+      `$pCoax=New-Object 'System.Collections.Generic.List[Rt]'; $pCoax.Add($rBad); $pCoax.Add($rCoax); ` +
+      `$jCoax=[NET]::Join($pCoax,$null,$true); ` +
+      `$rElb=New-Object Rt; $rElb.p.Add((New-Object V 0.9,0,-0.01)); $rElb.p.Add((New-Object V 1.0,0,0)); $rElb.od.Add(0.3238); $rElb.od.Add(0.3238); $rElb.dirEnd=(New-Object V 1,0,0); ` +
+      `$rElb2=New-Object Rt; $rElb2.p.Add((New-Object V 2.2,0,0)); $rElb2.p.Add((New-Object V 4.0,0,0)); $rElb2.od.Add(0.3238); $rElb2.od.Add(0.3238); $rElb2.dirStart=(New-Object V 1,0,0); ` +
+      `$pElb=New-Object 'System.Collections.Generic.List[Rt]'; $pElb.Add($rElb); $pElb.Add($rElb2); ` +
+      `$jElb=[NET]::Join($pElb,$null,$true); ` +
+      `$rPsvIn=New-Object Rt; $rPsvIn.p.Add((New-Object V 0,0,0)); $rPsvIn.p.Add((New-Object V 0,0,2.0)); $rPsvIn.od.Add(0.1683); $rPsvIn.od.Add(0.1683); $rPsvIn.dirEnd=(New-Object V 0,0,1); ` +
+      `$rEccOut=New-Object Rt; $rEccOut.p.Add((New-Object V 0.4,0,2.4)); $rEccOut.p.Add((New-Object V 0.8,0,2.29)); $rEccOut.od.Add(0.2191); $rEccOut.od.Add(0.2730); $rEccOut.dirStart=(New-Object V 1,0,0); ` +
+      `$pEcc=New-Object 'System.Collections.Generic.List[Rt]'; $pEcc.Add($rPsvIn); $pEcc.Add($rEccOut); ` +
+      `$jEcc=[NET]::Join($pEcc,$null,$true); ` +
+      `$rLong2=New-Object Rt; $rLong2.p.Add((New-Object V 7.8,0,0)); $rLong2.p.Add((New-Object V 10,0,0)); $rLong2.od.Add(0.9144); $rLong2.od.Add(0.9144); $rLong2.dirStart=(New-Object V 1,0,0); ` +
+      `$pLong=New-Object 'System.Collections.Generic.List[Rt]'; $pLong.Add($rElb); $pLong.Add($rLong2); ` +
+      `$jLong=[NET]::Join($pLong,$null,$true); ` +
+      `$rTooLong=New-Object Rt; $rTooLong.p.Add((New-Object V 17.0,0,0)); $rTooLong.p.Add((New-Object V 20,0,0)); $rTooLong.od.Add(0.9144); $rTooLong.od.Add(0.9144); $rTooLong.dirStart=(New-Object V 1,0,0); ` +
+      `$pTooLong=New-Object 'System.Collections.Generic.List[Rt]'; $pTooLong.Add($rElb); $pTooLong.Add($rTooLong); ` +
+      `$jTooLong=[NET]::Join($pTooLong,$null,$true); ` +
+      `"jPts=$($j.p.Count) jErr=$($j.err) r0=$($cr[0]) rLast=$($cr[$cr.Count-1]) j3Pts=$($j3.p.Count) j3Err=$($j3.err) badFail=$($jBad.err -match 'JOIN FAILED') coaxOk=$($jCoax.err -match 'inline_bridge') elbOk=$($jElb.err -match 'inline_bridge=1\.20m') eccOk=$($jEcc.err -match 'ortho_corner=0\.000,0\.000,2\.400') longOk=$($jLong.err -match 'inline_bridge=6\.80m') tooLongCoax=$($jTooLong.err -match 'coaxial gap=16\.00m')"`
+    ],
+    { encoding: 'utf8' }
+  ).trim();
+  assert(
+    netOut.includes('jPts=5') && netOut.includes('ortho_corner=0.000,0.000,2.400') &&
+    netOut.includes('r0=0.0656') && netOut.includes('rLast=0.0854') &&
+    netOut.includes('j3Pts=8') && netOut.includes('via_corner=3.500,0.000,2.400') &&
+    netOut.includes('badFail=True') && netOut.includes('coaxOk=True') &&
+    netOut.includes('elbOk=True') && netOut.includes('eccOk=True') &&
+    netOut.includes('longOk=True') && netOut.includes('tooLongCoax=True'),
+    `NET.Join/CoreRadii test failed: ${netOut}`
+  );
+  console.log(`  [NET.JOIN & RADII OK] ${netOut}`);
+
+  // 2. AUDIT.cs: tube envelope + fitting transverse wall clearance + small-bore tightening + mixed-size violation reporting + requireRads
+  const audOut = execFileSync(
+    'powershell',
+    [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+      `Add-Type -Path '${path.join(ROOT, 'scripts', 'AUDIT.cs')}' -ReferencedAssemblies System.Core; ` +
+      `$tubes='[["L1",0.1,[0,0,0,4,0,0]]]'; $fits='[[4,-0.15,-0.15,4.4,0.15,0.15]]'; ` +
+      `$okRt='{"ok":[0,0,0,4.4,0,0]}'; $okRad='{"ok":[0.07,0.07]}'; ` +
+      `$a1=[RouteAudit]::Check($tubes,$fits,$okRt,$okRad,0.15,0.04,0.0,0.78,$true); ` +
+      `$badRt='{"bad":[0,0,0,2,0.2,0,4,0,0]}'; $badRad='{"bad":[0.07,0.07,0.07]}'; ` +
+      `$a2=[RouteAudit]::Check($tubes,$fits,$badRt,$badRad,0.15,0.04,0.0,0.78,$true); ` +
+      `$fitSkimRt='{"skim":[4.0,0.13,0,4.4,0.13,0]}'; $fitSkimRad='{"skim":[0.08,0.08]}'; ` +
+      `$a3=[RouteAudit]::Check('[]',$fits,$fitSkimRt,$fitSkimRad,0.15,0.04,0.0,0.78,$true); ` +
+      `$sbTubes='[["S1",0.0167,[0,0,0,2,0,0]]]'; $sbRt='{"sb":[0,0.04,0,2,0.04,0]}'; $sbRad='{"sb":[0.013,0.013]}'; ` +
+      `$a4=[RouteAudit]::Check($sbTubes,'[]',$sbRt,$sbRad,0.15,0.04,0.0,0.78,$true); ` +
+      `$a5=[RouteAudit]::Check($tubes,'[]',$okRt,'{}',0.15,0.04,0.0,0.78,$true); ` +
+      `$mixTubes='[["BIG",0.11,[0,0,0,2,0,0]],["SM",0.0167,[2,0,0,4,0,0]]]'; ` +
+      `$mixRt='{"mix":[0,0.055,0,2,0.055,0,2.01,0.028,0,4,0.028,0]}'; ` +
+      `$mixRad='{"mix":[0.085,0.085,0.013,0.013]}'; ` +
+      `$a6=[RouteAudit]::Check($mixTubes,'[]',$mixRt,$mixRad,0.15,0.04,0.0,0.78,$true); ` +
+      `$mIss=$a6.issues[0]; ` +
+      `"okFail=$($a1.failedRoutes) badFail=$($a2.failedRoutes) badEx=$([math]::Round($a2.worstExcess,3)) skimFail=$($a3.failedRoutes) sbFail=$($a4.failedRoutes) noRadFail=$($a5.failedRoutes) mixFail=$($a6.failedRoutes) mixX=$([math]::Round($mIss.x,2)) mixTol=$([math]::Round($mIss.tol,4))"`
+    ],
+    { encoding: 'utf8' }
+  ).trim();
+  assert(
+    audOut.includes('okFail=0') && audOut.includes('badFail=1') && audOut.includes('skimFail=1') &&
+    audOut.includes('sbFail=1') && audOut.includes('noRadFail=1') &&
+    audOut.includes('mixFail=1') && /mixX=2\.01|mixX=2\.1|mixX=[234]/.test(audOut) && audOut.includes('mixTol=0.0083'),
+    `AUDIT.cs check failed: ${audOut}`
+  );
+  console.log(`  [AUDIT.CS OK] ${audOut}`);
+
+  // 3. End-to-end L3 pipeline: dummy-leg warn vs opt-in prune, >65m 2mm auto-scale + flyer filter + GEO_SCALE/RRAD pack + audit rejection
+  const l3Dir = path.join(tmpBase, 'l3-v120');
+  fs.mkdirSync(path.join(l3Dir, 'work', 'geo', 'lines'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'assets', 'starter', 'scene'), path.join(l3Dir, 'scene'), { recursive: true });
+  // Build synthetic .bin with:
+  //   - 8" main pipe along x=[0..4] (OD=0.2191m)
+  //   - 4" dead-end dummy leg at x=2 going down z=[0..-1.5] (<=3.5m, >2.5", attached only to larger 8" pipe)
+  //   - 1" instrument boss on the dummy leg (<=2.5", should be ignored by dummy-leg host check)
+  //   - Two fittings at x=-35m and x=+35m (span=70m > 65m -> triggers 2mm auto-scale!)
+  //   - One extreme flyer triangle at x=500m (dropped by flyer_max_coord=120m)
+  function writeCylBox(parts, name, x0, x1, y0, y1, z0, z1) {
+    const verts = [
+      x0,y0,z0, x1,y0,z0, x1,y1,z0,  x0,y0,z0, x1,y1,z0, x0,y1,z0,
+      x0,y0,z1, x1,y1,z1, x1,y0,z1,  x0,y0,z1, x0,y1,z1, x1,y1,z1,
+      x0,y0,z0, x0,y1,z0, x0,y1,z1,  x0,y0,z0, x0,y1,z1, x0,y0,z1,
+      x1,y0,z0, x1,y1,z1, x1,y1,z0,  x1,y0,z0, x1,y0,z1, x1,y1,z1,
+    ];
+    const nb = Buffer.from(name, 'utf8');
+    const lb = Buffer.alloc(1 + nb.length + 4 + verts.length * 4);
+    lb.writeUInt8(nb.length, 0);
+    nb.copy(lb, 1);
+    lb.writeInt32LE(verts.length, 1 + nb.length);
+    for (let i = 0; i < verts.length; i++) lb.writeFloatLE(verts[i], 1 + nb.length + 4 + i * 4);
+    parts.push(lb);
+  }
+  const binParts = [];
+  const r8 = 0.2191 / 2, r4 = 0.1143 / 2, r1 = 0.0334 / 2;
+  writeCylBox(binParts, '8"-L-101|Pipe-1', 0, 4, -r8, r8, -r8, r8);
+  writeCylBox(binParts, '4"-L-101|Pipe-2', 2 - r4, 2 + r4, -r4, r4, -1.5, 0);
+  writeCylBox(binParts, '1"-L-101|Pipe-3', 2 + r4, 2 + r4 + 0.15, -r1, r1, -0.8 - r1, -0.8 + r1);
+  writeCylBox(binParts, '8"-L-101|Valve-1', -35.2, -34.8, -0.2, 0.2, -0.2, 0.2);
+  writeCylBox(binParts, '8"-L-101|Valve-2', 34.8, 35.2, -0.2, 0.2, -0.2, 0.2);
+  writeCylBox(binParts, '8"-L-101|Flange-Flyer', 500, 500.2, 0, 0.2, 0, 0.2);
+  fs.writeFileSync(path.join(l3Dir, 'work', 'geo', 'lines', 'L-101.bin'), Buffer.concat(binParts));
+  fs.writeFileSync(path.join(l3Dir, 'work', 'linetab.txt'), 'L-101\tISO-1\tA\t8"\tCS\t1\t1\t4.0\t4.0\n', 'utf8');
+
+  const l3JobPath = path.join(l3Dir, 'job.json');
+  const l3HtmlOut = path.join(l3Dir, 'l3_out.html');
+  const baseL3Job = {
+    work: 'work',
+    origin: [0, 0, 0],
+    geometry_mode: 'model',
+    scene_dir: 'scene',
+    line_regex: '^L-',
+    routes: [{ name: 'main', lines: 'L-101', from: [0, 0, 0], to: [4, 0, 0] }],
+    equip: [],
+    page3d: { out: 'l3_out.html', title: 'L3 Test', sub: 'v1.2.0' }
+  };
+  fs.writeFileSync(l3JobPath, JSON.stringify(baseL3Job, null, 2), 'utf8');
+
+  // 3a. Default build3d: dummy leg WARNED (not pruned), span=70m auto-scales to 0.002m, flyer dropped!
+  const bWarn = execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'build3d.ps1'), '-Job', l3JobPath],
+    { encoding: 'utf8' }
+  );
+  assert(/WARN dummy_leg_candidates 1/.test(bWarn), `build3d should warn on dummy leg by default: ${bWarn}`);
+  assert(/mesh_scale 0\.002 m/.test(bWarn), `build3d should auto-switch to 2mm scale for 70m span: ${bWarn}`);
+  assert(/flyer_filter dropped items=0 tris=8/.test(bWarn), `build3d should report dropped flyer tris: ${bWarn}`);
+  const gm = JSON.parse(fs.readFileSync(path.join(l3Dir, 'work', 'out3d', 'geo_meta.json'), 'utf8'));
+  assert(Math.abs(gm.scale - 0.002) < 1e-6 && gm.clip === 0 && gm.flyer_tris === 8, `unexpected geo_meta.json: ${JSON.stringify(gm)}`);
+  const rr = JSON.parse(fs.readFileSync(path.join(l3Dir, 'work', 'out3d', 'route_rads.json'), 'utf8'));
+  assert(Array.isArray(rr.main) && rr.main.length >= 2 && Math.abs(rr.main[0] - 0.0854) < 0.001, `unexpected route_rads.json: ${JSON.stringify(rr)}`);
+
+  // 3b. Opt-in prune_dummy_legs: true moves 4" dummy leg to SUP
+  fs.writeFileSync(l3JobPath, JSON.stringify(Object.assign({}, baseL3Job, { prune_dummy_legs: true }), null, 2), 'utf8');
+  const bPrune = execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'build3d.ps1'), '-Job', l3JobPath],
+    { encoding: 'utf8' }
+  );
+  assert(/pruned_dummy_legs 1 -> SUP/.test(bPrune), `build3d with prune_dummy_legs:true should prune dummy leg: ${bPrune}`);
+
+  // 3c. Clean pack.ps1 succeeds and injects GEO_SCALE=0.002 and RRAD_IN
+  const pOk = execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'pack.ps1'), '-Job', l3JobPath, '-Only3D'],
+    { encoding: 'utf8' }
+  );
+  assert(/route_audit \(fail\)/.test(pOk) && fs.existsSync(l3HtmlOut), `pack.ps1 clean L3 should pass audit: ${pOk}`);
+  const l3Html = fs.readFileSync(l3HtmlOut, 'utf8');
+  assert(l3Html.includes('GEO_SCALE=0.002;') && l3Html.includes('0.0854'), 'packed L3 HTML missing synced GEO_SCALE=0.002 or route_rads');
+
+  // 3d. Missing route_rads.json in L3 -> pack.ps1 MUST reject (no silent rCore=0 downgrade)
+  const rrPath = path.join(l3Dir, 'work', 'out3d', 'route_rads.json');
+  const rrSaved = fs.readFileSync(rrPath, 'utf8');
+  fs.unlinkSync(rrPath);
+  let noRadThrew = false;
+  try {
+    execFileSync(
+      'powershell',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'pack.ps1'), '-Job', l3JobPath, '-Only3D'],
+      { encoding: 'utf8', stdio: 'pipe' }
+    );
+  } catch (e) {
+    const msg = String(e.stderr || '') + String(e.stdout || '');
+    noRadThrew = /missing .*route_rads\.json/i.test(msg);
+  }
+  assert(noRadThrew, 'pack.ps1 L3 should reject missing route_rads.json instead of auditing with rCore=0');
+  fs.writeFileSync(rrPath, rrSaved, 'utf8');
+
+  // 3e. Nested-brace fixRoutes() warning check in L3 pack.ps1
+  const scPath = path.join(l3Dir, 'scene', 'scene.js');
+  const scSaved = fs.readFileSync(scPath, 'utf8');
+  fs.writeFileSync(scPath, scSaved.replace('function fixRoutes(){}', 'function fixRoutes(){function h(){return 1}if(RT.main){RT.main.push([4,0,0])}}'), 'utf8');
+  const pFixWarn = execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'pack.ps1'), '-Job', l3JobPath, '-Only3D'],
+    { encoding: 'utf8' }
+  );
+  assert(/WARN \(L3 model\): scene\.js fixRoutes\(\) modifies RT/.test(pFixWarn), `pack.ps1 should detect nested-brace fixRoutes() mutation: ${pFixWarn}`);
+  fs.writeFileSync(scPath, scSaved, 'utf8');
+
+  // 3f. Corrupt routes.json with an out-of-wall shortcut (>0.04m) -> pack.ps1 MUST abort by default, succeed with -SkipAudit
+  fs.writeFileSync(path.join(l3Dir, 'work', 'out3d', 'routes.json'), '{"main":[0,0,0,2,0.35,0,4,0,0]}', 'utf8');
+  fs.writeFileSync(rrPath, '{"main":[0.0854,0.0854,0.0854]}', 'utf8');
+  let auditThrew = false;
+  try {
+    execFileSync(
+      'powershell',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'pack.ps1'), '-Job', l3JobPath, '-Only3D'],
+      { encoding: 'utf8', stdio: 'pipe' }
+    );
+  } catch (e) {
+    const msg = String(e.stderr || '') + String(e.stdout || '');
+    auditThrew = /envelope audit FAILED/i.test(msg);
+  }
+  assert(auditThrew, 'pack.ps1 L3 should abort when a route exceeds 0.04 m wall tolerance');
+  const pSkip = execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'pack.ps1'), '-Job', l3JobPath, '-Only3D', '-SkipAudit'],
+    { encoding: 'utf8' }
+  );
+  assert(/WARNING \(-SkipAudit\)/.test(pSkip), `pack.ps1 -SkipAudit should warn and succeed: ${pSkip}`);
+
+  // 3g. Rebuild triggering Clip removes stale mesh outputs so pack.ps1 cannot produce a meshless L3 page
+  fs.writeFileSync(l3JobPath, JSON.stringify(Object.assign({}, baseL3Job, { mesh_scale: 0.001 }), null, 2), 'utf8');
+  let clipThrew = false;
+  try {
+    execFileSync(
+      'powershell',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'build3d.ps1'), '-Job', l3JobPath],
+      { encoding: 'utf8', stdio: 'pipe' }
+    );
+  } catch (e) {
+    clipThrew = /beyond \+\/-32\.767/i.test(String(e.stderr || '') + String(e.stdout || ''));
+  }
+  assert(clipThrew, 'build3d.ps1 with mesh_scale=0.001 on 70m span should reject Clip');
+  assert(!fs.existsSync(path.join(l3Dir, 'work', 'out3d', 'geo.b64')) && !fs.existsSync(path.join(l3Dir, 'work', 'out3d', 'geo_meta.json')), 'Clip failure should purge stale geo.b64 and geo_meta.json');
+  let meshlessThrew = false;
+  try {
+    execFileSync(
+      'powershell',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'pack.ps1'), '-Job', l3JobPath, '-Only3D'],
+      { encoding: 'utf8', stdio: 'pipe' }
+    );
+  } catch (e) {
+    meshlessThrew = /missing/i.test(String(e.stderr || '') + String(e.stdout || ''));
+  }
+  assert(meshlessThrew, 'pack.ps1 L3 should refuse to pack after build3d Clip failure');
+
+  // 4. Shallow-sloped pipe (24" 0.5% slope, 10 m downstream = 50 mm drop < 0.12*OD) full Load->Route->PortDir->Join test
+  const slopeDir = path.join(tmpBase, 'l3-slope');
+  fs.mkdirSync(path.join(slopeDir, 'work', 'geo', 'lines'), { recursive: true });
+  function writeSlopedCyl(parts, name, x0, x1, slope, rad) {
+    const segs = 16, verts = [];
+    const ax = 1, az = slope, al = Math.hypot(ax, az);
+    const tx = ax / al, tz = az / al; // axis unit
+    const nx = -tz, nz = tx;          // perpendicular in XZ
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const p00 = [x0 + rad * c0 * nx, rad * s0, x0 * slope + rad * c0 * nz];
+      const p01 = [x0 + rad * c1 * nx, rad * s1, x0 * slope + rad * c1 * nz];
+      const p10 = [x1 + rad * c0 * nx, rad * s0, x1 * slope + rad * c0 * nz];
+      const p11 = [x1 + rad * c1 * nx, rad * s1, x1 * slope + rad * c1 * nz];
+      verts.push(...p00, ...p10, ...p11, ...p00, ...p11, ...p01);
+    }
+    const nb = Buffer.from(name, 'utf8');
+    const lb = Buffer.alloc(1 + nb.length + 4 + verts.length * 4);
+    lb.writeUInt8(nb.length, 0); nb.copy(lb, 1);
+    lb.writeInt32LE(verts.length, 1 + nb.length);
+    for (let i = 0; i < verts.length; i++) lb.writeFloatLE(verts[i], 1 + nb.length + 4 + i * 4);
+    parts.push(lb);
+  }
+  const slopeParts = [];
+  const r24 = 0.6096 / 2;
+  writeSlopedCyl(slopeParts, '24"-FL-1|Pipe-1', 0, 2, -0.005, r24);
+  writeSlopedCyl(slopeParts, '24"-FL-1|Pipe-2', 3, 13, -0.005, r24);
+  const slopeBin = path.join(slopeDir, 'work', 'geo', 'lines', 'FL-1.bin');
+  fs.writeFileSync(slopeBin, Buffer.concat(slopeParts));
+  const slopeOut = execFileSync(
+    'powershell',
+    [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+      `Add-Type -Path '${path.join(ROOT, 'scripts', 'NET.cs')}' -ReferencedAssemblies System.Core; ` +
+      `[NET]::Reset(); [NET]::Load('${slopeBin}','FL-1'); [NET]::Link(0.008); ` +
+      `$ra=[NET]::Route('FL-1',[double[]]@(0,0,0),[double[]]@(2,0,-0.01)); ` +
+      `$rb=[NET]::Route('FL-1',[double[]]@(3,0,-0.015),[double[]]@(13,0,-0.065)); ` +
+      `$ps=New-Object 'System.Collections.Generic.List[Rt]'; $ps.Add($ra); $ps.Add($rb); ` +
+      `$jn=[NET]::Join($ps,$null,$true); ` +
+      `"err=$($jn.err) r1=$([math]::Round([NET]::C[1].r,4)) az=$([math]::Round([NET]::C[1].a.z,4)) bz=$([math]::Round([NET]::C[1].b.z,4))"`
+    ],
+    { encoding: 'utf8' }
+  ).trim();
+  assert(
+    slopeOut.includes('inline_bridge=1.00m') && slopeOut.includes('r1=0.3048') &&
+    slopeOut.includes('az=-0.015') && slopeOut.includes('bz=-0.065'),
+    `Shallow-sloped 24" pipe end-ring fit & coaxial join failed: ${slopeOut}`
+  );
+  console.log(`  [SLOPED PIPE JOIN OK] ${slopeOut}`);
+
+  // 5. Optional headless Edge CDP screenshot check (on packed example-pump 3D page)
+  const pump3d = path.join(tmpBase, 'example-pump', '离心泵输送三维演示.html');
+  const snapOut = path.join(tmpBase, 'snap-out');
+  const snapJson = execFileSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'snap_verify.ps1'), '-Html', pump3d, '-OutDir', snapOut, '-Views', 'all', '-Optional'],
+    { encoding: 'utf8' }
+  ).trim();
+  const snap = JSON.parse(snapJson);
+  assert(snap.ok === true, `snap_verify.ps1 should return ok=true: ${snapJson}`);
+  if (!snap.skipped) {
+    assert(snap.shots.length === 1 && fs.existsSync(snap.shots[0].file) && snap.shots[0].bytes > 5000, `snap_verify.ps1 screenshot invalid: ${snapJson}`);
+    console.log(`  [SNAP VERIFY OK] ${snap.viewport} ${snap.shots[0].bytes}B (${snap.browser})`);
+  } else {
+    console.log(`  [SNAP VERIFY SKIPPED] ${snap.reason}`);
+  }
+}
+
 function testDnTable() {
   const out = execFileSync(
     'powershell',
@@ -774,6 +1089,8 @@ function main() {
     testDnTable();
     testEngine3dHelpersAndDefaults(tmpBase);
     testNegativeGuards(tmpBase);
+    console.log('5. Testing v1.2.0 L3 routing, dynamic radii, 2mm scale, envelope audit & CDP snapshot ...');
+    testV120L3Upgrades(tmpBase);
 
     console.log(`\nSummary: ${passed} passed, ${failed} failed.`);
     if (failed > 0) process.exit(1);
