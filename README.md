@@ -1,4 +1,4 @@
-# piping-flow-sim-skill `v1.1.0`
+# piping-flow-sim-skill `v1.2.0`
 
 轻量级工艺/配管工况检查与二维/三维流程示意 Claude Skill（变更日志见 [CHANGELOG.md](CHANGELOG.md)）。支持基于手头任意资料（PFD / P&ID / Datasheet / 管线表 / ISO / CSV 坐标 / Navisworks `.nwd` 模型）生成**单文件离线可打开的交互式工况核对页**，核心原则是**「绝不说错」高于「画得好看」**：任何关键输入缺失、未确认或跨文件冲突时，自动判为「资料不足（`na`）」并列出缺项，绝不隐式按 `0` 算或误判通过。
 
@@ -86,7 +86,7 @@ node scripts\verify.js
 - `assets/example/`：原化学加药案例（11 工况回归基准）
 - `assets/example-pump/`：离心泵输送通用案例（基础水力公式 + CSV 三维端到端样本）
 - `assets/engine3d.html`：通用单文件 WebGL2 三维引擎模板
-- `scripts/`：打包（`pack.ps1`）、CSV 导入（`import_csv.ps1`）、自检（`verify.js`）、环境检测与可选多文件选择器（`detect_nwd_env.ps1`、`pick_model.ps1`）及可选 Navisworks / ISO 工具链
+- `scripts/`：打包与包络审计门禁（`pack.ps1`、`AUDIT.cs`）、CSV 导入（`import_csv.ps1`）、自检（`verify.js`）、可选无头 Edge CDP 视觉复核（`snap_verify.ps1`）、环境检测与可选多文件选择器（`detect_nwd_env.ps1`、`pick_model.ps1`）及可选 Navisworks / ISO 工具链（`nw_run.ps1`、`build3d.ps1`、`NET.cs`、`BLD.cs` 等）
 - `references/`：通用检查项、加药专项、Navisworks 适配、场景契约与排错手册
 
 ---

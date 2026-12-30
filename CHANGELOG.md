@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.2.0 (2026-12-30) — L3 三维路由校验、动态变径流芯、大跨度量化与视觉复核
+
+- **L3 路由精度与安全拼接**（`NET.cs`、`build3d.ps1`、`references/navisworks.md`、`references/job-and-scene.md`）：
+  - `routes[].join` 全面切换至 `[NET]::Join()`：保留逐顶点真实 S3D 管径，跨 90° 角阀（如 PSV）自动插入阀心正交拐点（`auto_ortho: true` 默认开启，亦支持多段 `via` / `vias` 显式拐点）；仅允许同轴共线直通桥接或有效正交拐点，非共线缺口无法拼接时直接报 `JOIN FAILED` 拒绝斜穿；
+  - 路由端点的 `Flange`/`Nozzle` 5 mm 吸附偏好与 `IsInlineWafer`（孔板/8 字盲板/垫片/大小头/变等级短节 ≥35 mm 间隙桥接）；
+  - 新增 S3D 死端假腿识别（`≤3.5 m`、单端接更大主管/弯头/三通、排除并忽略 `≤2.5"` 仪表支管台）：显式 `DummyLeg`/`Trunnion` 类型直接归 `SUP`，纯几何候选默认仅告警防误伤真实放空/排凝短管，支持 `job.json` 显式 `prune_dummy_legs: true` + `dummy_leg_keep_regex` 白名单启用划入 `SUP`。
+- **逐顶点动态变径流芯与打包前 `0.15 m` 包络审计门禁**（`NET.cs`、`AUDIT.cs`、`build3d.ps1`、`pack.ps1`、`assets/engine3d.html`）：
+  - `build3d.ps1` 导出 `route_rads.json`（默认 `0.78 × S3D 外径/2`，可配 `core_radius_factor`），`engine3d.html` 的 `tube()` 支持逐顶点变径流芯（缺失时无缝回退 `rad(k)`）；
+  - `pack.ps1` 在 L3 `model` 模式下强制校验 `route_rads.json` 与 `geo_meta.json` 完整，并默认执行 `AUDIT.cs` 每 `0.15 m` 包络审计（同时校核管段半径与管件横向流芯余量，容差按口径自适应收紧为 `min(audit_max_excess, max(0.008 m, 0.25 × OD))` 且按实际 `core_radius_factor` 换算，超限中止打包，支持 `audit_rel_od` / `audit_mode` / `-SkipAudit`），并对 L3 中嵌套 `{}` 的 `fixRoutes()` 修改 `RT` 发出强提醒。
+- **大跨度（>65 m）2 mm 量化贯通与飞点过滤**（`BLD.cs`、`build3d.ps1`、`pack.ps1`、`assets/engine3d.html`、`import_csv.ps1`）：
+  - `BLD.Bin()` 对 `MaxSpan > 65 m`（或显式 `mesh_scale`）自动切换 `0.002 m` 量化并通过 `geo_meta.json` 注入 `engine3d.html` 的 `GEO_SCALE`（彻底去除硬编码 `0.001`）；
+  - 在 `Bin()` 之后严格执行 Int16 越界拦截（默认删掉截断文件并报错，`-AllowClip` 显式放行），并加入可配置的飞点过滤（`flyer_max_coord`、`flyer_max_edge`）与剔除计数日志。
+- **通用交互能力与可选无头 Edge CDP 视觉复核**（`assets/engine3d.html`、`assets/starter/scene/scene.js`、`scripts/snap_verify.ps1`）：
+  - 引擎新增通用的左侧**阀门开关**钩子（`VALVES` / `VLV` / `V3.setValve`，空时自动隐藏）与右侧**设备透视**复选框（驱动 `SEE` 分组半透明，空时自动隐藏，不硬编码设备类型）；
+  - 新增零依赖可选脚本 `scripts/snap_verify.ps1`（无头 Edge/Chrome CDP `1440×900` 自动切换 `V3.views` 截近景图并校验 `V3.st().ready && !err`，无浏览器时 `-Optional` 优雅跳过）。
+- **自动化门禁扩展**（`scripts/verify.js`）：补齐 `NET.Join` 正交拐点与多段 `vias`、假腿 dry-run 告警/opt-in 剪枝/白名单、逐顶点 `route_rads`、大跨度 2 mm 缩放贯通与 `Clip` 拒绝、`AUDIT.cs` 包络超限阻断打包及 `snap_verify.ps1` 端到端测试。
+
 ## v1.1.0 (2026-12-29) — 聊天引导 `nwd-mcp` 与多模型支持
 
 - **全流程聊天交互引导**（`SKILL.md`、`references/navisworks.md`、`README.md`）：

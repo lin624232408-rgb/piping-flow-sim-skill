@@ -79,13 +79,19 @@ Follow `references/navisworks.md` step by step. **All confirmations and selectio
    - **Option B — `nwd-mcp`** (live MCP gateway: instant queries on an already-open Navisworks session; requires `nwd-mcp` and a live Navisworks window). If a Navisworks window is already open, list its PID/document in chat and ask whether to **reuse the current model** (`nwd_switch_target` + `nwd_get_document_info`, writing the disk path(s) to `job.json` before any `.bin` dump) or **open a new one** (prefer launching a separate `Roamer.exe` window via `Start-Process`; only replace the current document with `nwd_open_file` after explicit user confirmation; append extra models with `nwd_import_model`); if no window is running, explicitly notify the user in chat that a **new Navisworks window will be launched** via `Start-Process Roamer.exe`.
 3. **Select model file(s) in chat (supports single path, folder, or multiple files)**: if `model` / `models` are not yet specified (and not reusing an already-open window), ask the user in chat to provide one or more `.nwd`/`.nwf`/`.nwc` paths—or a directory path to list candidate model files from so the user can pick one or multiple in chat (write to `job.json` `model` or `models[]`). Only run `& "$skill\scripts\pick_model.ps1" -MultiSelect -Job job.json -SaveToJob` if the user explicitly asks for a Windows file picker.
 4. Set `"geometry_mode": "model"` in `job.json`, then run extraction (`nw_run.ps1` / `nwd-mcp`) -> `iso_check.ps1` -> `build3d.ps1` -> `pack.ps1`.
+   - **Strict L3 routing & QA rules** (details in `references/navisworks.md`): never hand-draw approximate lines in `fixRoutes()` for pipes that exist in the model; splice across 90° angle valves (e.g., PSV) with `routes[].join` (`NET.Join` orthogonal corner); use per-vertex `0.78 × S3D OD` flow cores (`route_rads.json`); pass the pre-pack `0.15 m` route envelope audit gate (`pack.ps1` aborts on violations by default in L3); use automatic 2 mm mesh quantization for large spans (`> 65 m`) with synced `GEO_SCALE` and configurable flyer filtering; keep geometric dead-end dummy-leg pruning opt-in (`prune_dummy_legs: true` + whitelist) while warning by default.
 
 ### 4. Verify before delivery
 
 1. **Automated guardrail & regression check**: run `node "$skill\scripts\verify.js"` (for repo changes) and verify your task's `calc.js` handles `undefined`/`null`/`''`/`NaN`/`unconfirmed`/`conflict` by producing `na` (never `ok`, never `NaN`).
-2. **Interactive check**: open the packed single-file HTML in Edge/Chrome:
-   - Check `window.SIM` (2D) across all cases and slider extremes: zero console errors, badge matches `why()` text, animation stops on `fail`/`na`.
-   - If 3D was packed, check `window.V3`: `V3.st().ready === true`, `V3.st().err === null`, header shows the right geometry level (`L1`/`L2`/`L3`), pipe sizes show original DN/NPS without `NaN"`, and main active pipe walls remain visible.
+2. **Interactive & optional headless Edge CDP visual check**:
+   - When Microsoft Edge/Chrome is available on Windows, run optional close-up visual capture (`1440×900`) over key viewpoints (equipment flanges, PSV/angle valves, bypasses, multi-unit headers) and inspect the PNGs:
+     ```powershell
+     & "$skill\scripts\snap_verify.ps1" -Html "<path\to\page3d.html>" -Optional
+     ```
+     If Edge/Chrome is unavailable, `-Optional` skips gracefully (`skipped: true`); note in the report that manual visual review is required.
+   - Verify `window.SIM` (2D) across all cases and slider extremes: zero console errors, badge matches `why()` text, animation stops on `fail`/`na`.
+   - If 3D was packed, verify `window.V3`: `V3.st().ready === true`, `V3.st().err === null`, header shows the right geometry level (`L1`/`L2`/`L3`), `V3.geoScale` matches `geo_meta.json`, pipe sizes show original DN/NPS without `NaN"`, and main active pipe walls remain visible.
 
 ### 5. Report concisely
 
