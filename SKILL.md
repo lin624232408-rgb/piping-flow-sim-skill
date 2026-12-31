@@ -39,6 +39,11 @@ Reply in the user's language, in plain engineering terms.
 Locate authoritative documents via the project index (PFD, P&ID, line list, datasheets, control narrative, ISO/plot plan). For PDFs:
 - Vector CAD PDFs: `Add-Type -Path "$skill\scripts\PdfText.cs"; [PdfText]::Read('path\to\dwg.pdf')`
 - Scanned/complex PDFs: render via `scripts\render_pdf.ps1` or inspect natively with vision.
+- **Optional upstream `pid-to-kg` for multi-sheet / interlock-heavy P&IDs** (separate skill, never bundled or required: `https://github.com/ScottDuncanAI/PID-to-Knowledge-Graph`, needs Python 3.10+, 3.12 recommended). For 1–2 simple sheets, read directly without mentioning it. For multi-sheet/off-page P&IDs or dense control loops, check whether `pid-to-kg` is loaded in this session (or `graph.json` + `qa_report.md` already exist): if absent, share the link once in chat and ask whether to install it first or continue directly with built-in PDF/vision reading (never block, never require Python).
+  - Run `pid-to-kg` by its own `SKILL.md` in its own work directory. Check `qa_report.md` first: require **0 errors** and re-check every warning on the drawing before borrowing.
+  - Read equipment flow, instruments, and loops from `summary.md`; read valves (size, NO/NC, fail position), line numbers/sizes, `confidence`, `flow_direction: inferred`, and sheet-node `unreadable` / `issue_status` / revision from `graph.json`. Do **not** use `graph.dexpi.xml` as the primary contract (it drops confidence/provenance and may synthesize unmodeled nozzles/tees).
+  - Transfer only items needed by your checks into the Extraction Confirmation Table, citing the **original P&ID** sheet/revision/page—never the graph—as source. Every borrowed item starts as `unconfirmed` even with 0 QA errors (never copy `graph.json`'s own `status` such as `new`/`existing` into `PAR`); `unreadable` or absent verdict-critical items -> `missing`; disagreement with another document -> `conflict`.
+  - Design pressure/temperature, set points, and pump/valve curves still come from the line list, datasheets, and control narrative. The graph carries topology only (no plant coordinates): geometry stays **`L1 示意布置`**, and its `bbox` values are never used for `lines.csv`.
 
 Before writing final verdicts, **always present an Extraction Confirmation Table** to the engineer:
 

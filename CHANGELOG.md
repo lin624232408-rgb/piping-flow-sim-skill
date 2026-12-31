@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.1 (2026-12-31) — 可选上游 `pid-to-kg` 文档级协作约定
+
+- **新增可选上游 `pid-to-kg` 借用规范**（`SKILL.md`、`README.md`）：
+  - 与 `nwd-mcp` 一致采用「只借助、不融合源码、零新增脚本与 Python 强依赖」的松耦合模式；
+  - 仅在多页/跨页或联锁复杂的 P&ID 场景检查会话是否加载 `pid-to-kg`（未安装时提供 `https://github.com/ScottDuncanAI/PID-to-Knowledge-Graph` 并询问先安装或直接用内置 PDF/视觉读图继续，1–2 页简单图零打扰）；
+  - 固化交接护栏：`qa_report.md` 必须 0 error、`summary.md` + `graph.json` 为主契约（不以 DEXPI 为主）、来源标注原始 P&ID 图号/版次/页码、全部借用项一律先标 `unconfirmed`（严禁混用 `graph.json` 自带 `status`）、几何上限严格锁定 `L1 示意布置`。
+
 ## v1.2.0 (2026-12-30) — L3 三维路由校验、动态变径流芯、大跨度量化与视觉复核
 
 - **L3 路由精度与安全拼接**（`NET.cs`、`build3d.ps1`、`references/navisworks.md`、`references/job-and-scene.md`）：
